@@ -794,7 +794,8 @@ def render(cu, cv, zoom, path):
             place(m, base, mask(cname_) if os.path.exists(cut_) else M_ROUND, alpha=a_)
             b_ = BANNER_OVER and banner(m["id"])          # its zone's banner for it: its title at every zoom,
             if b_:                                        # or giving way to its own (Stitch.lua's MapCityTitles)
-                out_ = smooth(zf, (BANNER_OUT[0] * f_, BANNER_OUT[1] * f_)) if city_title(m["id"]) else 0
+                out_ = max(smooth(zf, (BANNER_OUT[0] * f_, BANNER_OUT[1] * f_)),   # (gone once the city's map is half in)
+                           smooth(zf, (fade[0] * f_, (fade[0] + fade[1]) / 2 * f_))) if city_title(m["id"]) else 0
                 place(b_, b_["img"], None, alpha=d * (1 - out_))
     if UNEXPLORED_SIM and not ZONES_ONLY:                 # the places a painted gap shows, not found yet (Shade.Places)
         solid_ = np.dstack([np.full((668, 1002, 3), UNDISCOVERED[:3], np.float32), np.ones((668, 1002), np.float32)])

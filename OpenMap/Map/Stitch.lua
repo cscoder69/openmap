@@ -3875,7 +3875,14 @@ end
 cities.Banners = function()
 	for _, c in ipairs(cities) do
 		if c.banner then
-			local out = ns.MapCityTitles and ns.MapCityTitles[c.mapID] and Smooth(BANNER_OUT[1] * c[2], BANNER_OUT[2] * c[2]) or 0
+			local out = 0
+			if ns.MapCityTitles and ns.MapCityTitles[c.mapID] then
+				-- (gone by the time the city's own map, with its own title, is half in: where that comes in sooner
+				-- than BANNER_OUT, CITY_FADE_OF, both showed, the zone's banner huge over the city and its title)
+				local fade = CITY_FADE_OF[c.mapID] or CITY_FADE
+				out = math.max(Smooth(BANNER_OUT[1] * c[2], BANNER_OUT[2] * c[2]),
+					Smooth(fade[1] * c[2], (fade[1] + fade[2]) / 2 * c[2]))
+			end
 			local lost = gradeNow[3] == "hide" and c.piece and c.piece.unexplored
 			Fade(c.banner, lost and 0 or math.floor(detailNow * (1 - out) * 50 + 0.5) / 50)
 		end

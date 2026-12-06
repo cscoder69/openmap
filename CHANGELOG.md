@@ -1,5 +1,13 @@
 # OpenMap changelog
 
+## Unreleased
+
+### Fixed
+
+- **No huge zone banner over a capital up close**: zoomed in on Orgrimmar, Thunder Bluff, Undercity, Stormwind or
+  Ironforge, the zone's banner for the city (Durotar's "ORGRIMMAR") stayed in, huge, over the city's own map and
+  its own name, until the city filled two fifths of the view. It now goes as the city's own map comes in. By cscoder69.
+
 ## v0.8.17 (2026-12-05)
 
 ### New
