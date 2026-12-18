@@ -149,7 +149,7 @@ def entry(cv):
 
 os.makedirs(MEND_DIR, exist_ok=True)
 for name in os.listdir(MEND_DIR):              # (one no longer mended: its copy goes)
-    if name.endswith(".tga") and int(name[:-4]) not in MEND: os.remove(os.path.join(MEND_DIR, name))
+    if name.endswith((".tga", ".blp")) and int(name[:-4]) not in MEND: os.remove(os.path.join(MEND_DIR, name))
 with open(os.path.join(ROOT, "Data", "Forever", "CaveMinimap.lua"), "w", encoding="utf-8", newline="\n") as f:
     f.write("-- Caves and underground areas as the game's minimap draws them inside (their WMOs' minimap pictures).\n")
     f.write("--   { continent, minX, minY, maxX, maxY (world yards), { per picture, lowest floor first: file, centre X, Y,\n")

@@ -76,7 +76,7 @@ def tile_world(cont, tx, ty):
 
 os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT):
-    if f.endswith(".tga"): os.remove(os.path.join(OUT, f))
+    if f.endswith((".tga", ".blp")): os.remove(os.path.join(OUT, f))   # (.blp: compress.py's)
 listing = {}
 for cont, tiles in sorted(minimap_tiles().items()):
     small = {per: {} for per, _ in LEVELS}

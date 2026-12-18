@@ -36,6 +36,7 @@ the game's own files. The addon is `OpenMap/`; everything else is tooling and do
 
 ```bash
 python -P tools/offline-test/lint.py
+python -P tools/offline-test/textures.py
 python tools/offline-test/run.py plain
 python tools/offline-test/run.py combat
 python tools/offline-test/run.py secret

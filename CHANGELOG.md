@@ -1,5 +1,14 @@
 # OpenMap changelog
 
+## Unreleased
+
+### Improved
+
+- **The map's own art takes a quarter of the memory** (#285, #730): the painted gaps, the minimap shown at the
+  middle zooms, the drawn dungeon maps, the cities' banners and the other colour pictures OpenMap brings come
+  compressed the way the game's own map tiles are, with smaller copies for when they're drawn small. 122 MB of
+  files become 35 MB, they load faster as the map opens and they shimmer less zoomed out. They look the same.
+
 ## v0.8.19.2 (2026-12-16)
 
 ### Fixed

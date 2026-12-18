@@ -25,6 +25,7 @@ jobs:
           python-version: "3.12"
       - run: pip install lupa
       - run: python -P tools/offline-test/lint.py
+      - run: python -P tools/offline-test/textures.py
       - run: python tools/offline-test/run.py plain
       - run: python tools/offline-test/run.py combat
       - run: python tools/offline-test/run.py secret

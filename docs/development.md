@@ -141,6 +141,7 @@ table CSVs, `<tex>` a texture cache. Order matters where one step reads another'
 | 17e | `tools/map-dungeons/bosses.py <cache> [--import <OpenMap.lua SavedVariables>]` | `Data/DungeonBosses.lua` | 17, 17a, 17d, `tools/map-dungeons/bosses.json` |
 | 17b | `tools/map-chart/build.py <db2> <tex>` (his layers from his file first: `tools/map-chart/export.py <psd>`) | `MapChart/`, `Data/Chart.lua` | `art/drawn/chart/` |
 | 17c | `tools/map-tiles/build.py <WoW folder>` (Forever) | `MapTile/` (the cave and dungeon tiles and Gilneas's map in the gaps, drawn from OpenMap's copies: `Data/Forever/Tiles.lua`) | 4, 17 |
+| 19 | `tools/map-textures/compress.py` (after any step that writes one of its folders: 7, 9, 11, 12b, 13a, 17a, 17d, 4a) | the colour art (`MapArt/`, `MapBanner/`, `MapCaveMend/`, `MapDungeonDrawn/`, `MapDungeonMinimap/`, `MapGapFill/`, `MapMiniLOD/`, `MapSeaField/`) as BLP (DXT1/DXT5 with mips) in place of the TGAs those steps write; `tools/offline-test/textures.py` fails while a TGA is left there | 7, 9, 11, 12b, 13a, 17a, 17d, 4a |
 | 18 | `tools/locale/translate.py build` (after any change to the translations or to the English in `L[...]`) | `Locales/`, the toc's `## Notes-<locale>` lines | `tools/locale/*.json` |
 
 Text the player reads goes through `ns.L["English"]` (or `L[...]`), never a bare string: the
@@ -190,7 +191,9 @@ Blizzard's, cut, masked or hand-edited; facts come from the game's tables or a c
   doesn't take the rest down; failures show in `/openmap status`.
 - **Taint**: never write to Blizzard's layout tables or call protected functions; hook
   with `hooksecurefunc` or a data provider. Map switching waits out combat.
-- **Textures**: plain 32-bit TGA (no RLE), power-of-two sizes; new files need a restart.
+- **Textures**: power-of-two sizes; new files need a restart. Colour art is BLP2 with DXT (`tools/map-textures/blp.py`:
+  DXT1 opaque, DXT5 with alpha, every mip level), a quarter to an eighth of a 32-bit TGA in video memory; masks are plain
+  32-bit TGA (no RLE). Lua names a texture without its extension, so a folder can go from one to the other untouched.
 
 ## Performance rules
 

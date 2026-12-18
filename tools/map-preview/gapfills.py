@@ -83,7 +83,7 @@ fp = os.path.join(EDITED, "fits.json")
 fits = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else {}
 os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT):
-    if f.endswith(".tga"): os.remove(os.path.join(OUT, f))
+    if f.endswith((".tga", ".blp")): os.remove(os.path.join(OUT, f))   # (.blp: compress.py's)
 listing = []
 for f in sorted(os.listdir(EDITED)):
     stem = f[:-4]

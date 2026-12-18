@@ -388,7 +388,9 @@ class CaveTests(unittest.TestCase):
         prefix = "Interface\AddOns\OpenMap\Media\Textures\Forever\\"
         for f in files:
             self.assertTrue(f.startswith(prefix), f)
-            path = ROOT / "Media" / "Textures" / "Forever" / (f[len(prefix):].replace("\\", "/") + ".tga")
+            base = ROOT / "Media" / "Textures" / "Forever" / f[len(prefix):].replace("\\", "/")
+            path = base.with_name(base.name + ".blp")     # (compress.py's; .tga before it ran)
+            if not path.exists(): path = base.with_name(base.name + ".tga")
             self.assertTrue(path.exists(), "%s: %s isn't there" % (f, path))
 
     def test_ironforge_is_no_cave(self):

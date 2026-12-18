@@ -229,7 +229,7 @@ if not ENGLISH:
     for d_ in ("MapBanner", "MapBannerHole", "MapCityMask"):
         os.makedirs(os.path.join(TEX, d_ + sub), exist_ok=True)
         for f in os.listdir(os.path.join(TEX, d_ + sub)):
-            if f.endswith(".tga"): os.remove(os.path.join(TEX, d_ + sub, f))
+            if f.endswith((".tga", ".blp")): os.remove(os.path.join(TEX, d_ + sub, f))
     rows_, cuts_ = [], []
     for city, banner in BANNERS_LOCALE.get(LOCALE, {}).items():
         rows_.append(cut_banner(city, banner[0], banner[1], sub))

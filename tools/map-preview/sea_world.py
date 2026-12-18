@@ -86,7 +86,7 @@ span = 1 + 2 * SEA_REACH
 f = (np.arange(OUT_N) + 0.5) / OUT_N * span - SEA_REACH            # each canvas pixel's place (world, normalized)
 U, V = np.meshgrid(f, f)
 inside = (U >= 0) & (U < 1) & (V >= 0) & (V < 1)
-fld = np.asarray(Image.open(os.path.join(TEX, "MapSeaField", "947.tga")).convert("RGB")).astype(np.float32) / 255
+fld = np.asarray(Image.open(next(p_ for p_ in (os.path.join(TEX, "MapSeaField", "947" + e_) for e_ in (".blp", ".tga")) if os.path.exists(p_))).convert("RGB")).astype(np.float32) / 255
 xs, ys = np.clip(U, 0, 1) * (fld.shape[1] - 1), np.clip(V, 0, 1) * (fld.shape[0] - 1)
 col = np.dstack([ndimage.map_coordinates(fld[..., c], [ys, xs], order=1) for c in range(3)])
 # trusted where the world art is (its wide feather: not its aged frame)

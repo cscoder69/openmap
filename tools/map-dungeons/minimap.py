@@ -270,7 +270,7 @@ def main():
     config = json.load(open(CONFIG, encoding="utf-8")) if os.path.exists(CONFIG) else {}
     os.makedirs(OUT, exist_ok=True)
     for f in os.listdir(OUT):                       # (a floor taken out: its tiles go too)
-        if f.endswith(".tga"): os.remove(os.path.join(OUT, f))
+        if f.endswith((".tga", ".blp")): os.remove(os.path.join(OUT, f))   # (.blp: compress.py's)
     if preview: os.makedirs(preview, exist_ok=True)
     lines = [
         "-- Dungeon maps built from the game's own minimap pictures (what the minimap draws inside),",

@@ -161,6 +161,10 @@ def overlay_canvas(artid, keys=None):
 grade = {int(k): tuple(map(float, v)) for k, *v in re.findall(r'\[(\d+)\] = \{ ([\d.]+), ([\d.]+), ([\d.]+) \}',
          open(os.path.join(WM, "Grade.lua"), encoding="utf-8").read())}
 
+def texfile(base):
+    """base (a texture's path without its extension) as the file there: the .blp where compress.py made one"""
+    return base + ".blp" if os.path.exists(base + ".blp") else base + ".tga"
+
 def mask(name):
     p = os.path.join(TEXDIR, name + ".tga")
     if not os.path.exists(p): return None
@@ -195,7 +199,7 @@ def gap_fills():
             w, h, cols = int(w), int(h), int(cols)
             img = Image.new("RGBA", (cols * 256, -(-h // 256) * 256))
             for t in (int(s_) for s_ in tl.split(",") if s_.strip()):
-                f_ = os.path.join(TEXDIR, "MapGapFill", "%s_%d.tga" % (num, t))
+                f_ = texfile(os.path.join(TEXDIR, "MapGapFill", "%s_%d" % (num, t)))
                 if os.path.exists(f_): img.paste(Image.open(f_).convert("RGBA"), (((t - 1) % cols) * 256, ((t - 1) // cols) * 256))
             img = img.crop((0, 0, w, h)).resize((1002, 668), Image.LANCZOS)
             u0, v0, u1, v1 = (float(v_) for v_ in rect.split(","))
@@ -218,7 +222,7 @@ def banner(city):
             if own_: x, y, w, h = own_[1:5]
             l, r, t, b = zone["rect"]
             sx, sy = (r - l) / 1002, (b - t) / 668
-            img = Image.open(os.path.join(TEXDIR, "MapBanner", *([LOCALE] if own_ else []), "%d.tga" % city)).convert("RGBA").resize((1002, 668), Image.LANCZOS)
+            img = Image.open(texfile(os.path.join(TEXDIR, "MapBanner", *([LOCALE] if own_ else []), "%d" % city))).convert("RGBA").resize((1002, 668), Image.LANCZOS)
             img = np.asarray(img).astype(np.float32) / 255
             if not ENGLISH:                           # (another language: its zone's own art through the cut's shape, Stitch.lua's)
                 own = overlay_canvas(zone["art"])[y:y + h, x:x + w]   # (without its hole: it's the banner)
@@ -338,7 +342,7 @@ GRAIN_OCTAVES = ((1, 0.0, 0.55), (2.618, 0.37, 0.5))   # Stitch.lua's: size x, o
 def tex_rgba(name):
     k = ("tex", name)
     if k not in _cache:
-        p = os.path.join(TEXDIR, name + ".tga")
+        p = texfile(os.path.join(TEXDIR, name))
         _cache[k] = np.asarray(Image.open(p).convert("RGBA")).astype(np.float32) / 255 if os.path.exists(p) else None
     return _cache[k]
 

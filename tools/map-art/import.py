@@ -19,7 +19,7 @@ src_dir, edit_dir = os.path.join(edits_root, "source"), os.path.join(edits_root,
 tex = os.path.join(clients.TEX, "MapArt")
 os.makedirs(tex, exist_ok=True)
 for f in os.listdir(tex):
-    if f.endswith(".tga"): os.remove(os.path.join(tex, f))
+    if f.endswith((".tga", ".blp")): os.remove(os.path.join(tex, f))
 TILE = 256                                # the art's tiles: 256 px (1002 x 668 -> 4 x 3, 3840 x 2560 -> 15 x 10)
 
 edits = {}

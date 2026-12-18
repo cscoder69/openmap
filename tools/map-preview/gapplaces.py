@@ -131,7 +131,7 @@ for num, rect, w_, h_, cols, tl in re.findall(r'\{ "(\w+)", \{ ([-\d., ]+) \}, (
     w_, h_, cols = int(w_), int(h_), int(cols)
     img = Image.new("RGBA", (cols * 256, -(-h_ // 256) * 256))
     for t in (int(s) for s in tl.split(",") if s.strip()):
-        img.paste(Image.open(os.path.join(TEXDIR, "MapGapFill", "%s_%d.tga" % (num, t))).convert("RGBA"), (((t - 1) % cols) * 256, ((t - 1) // cols) * 256))
+        img.paste(Image.open(next(p_ for p_ in (os.path.join(TEXDIR, "MapGapFill", "%s_%d%s" % (num, t, e_)) for e_ in (".blp", ".tga")) if os.path.exists(p_))).convert("RGBA"), (((t - 1) % cols) * 256, ((t - 1) // cols) * 256))
     u0, v0, u1, v1 = (float(s) for s in rect.split(","))
     fills.append((num, u0, v0, u1, v1, np.asarray(img.crop((0, 0, w_, h_)).getchannel("A")).astype(np.float32) / 255))
 
