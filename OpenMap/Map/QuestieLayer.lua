@@ -26,6 +26,9 @@ local SETTLE = 0.5              -- ... once the view has held still this many se
                                 --  1x zoom, 26 -> 36 ms). A view leaving the box is asked for at once, as before
 local FAR = 2.5                 -- a view this many times the map underneath's width (or height), or more: its own
 local OWN = 0.05                --  icons only, and this much of its width round it (zoomed in again: asked anew)
+local FAR_BACK = 2              -- ... till the view is back under this many (between the two, it stays as it was: each
+                                --  change has Questie look at every icon again, next frame, so a zoom to and fro over
+                                --  one line had it do that each time)
 local ICONS_ABOVE = 5           -- OpenMap's icon sets' levels over S.iconLevel, at the most (Extras.lua's)
 local QUEST_OVER = 4            -- Questie's quest icons start this many levels over the base, its townsfolk on it
 local MOST_LEVEL = 8992         -- the highest base Questie takes
@@ -139,7 +142,8 @@ local function Sync()
 	-- (zoomed out till the view is FAR of those wide: its own icons only, as on Blizzard's map. Its neighbours'
 	-- were every icon round it, 695 in Thousand Needles, and on the world's map every one Questie has, 694: the most
 	-- costly part of a pan or zoom there, and a frame of a quarter of a second as you zoomed)
-	local far = x0 and o and not mod.db.abOfficial and (x1 - x0 >= FAR * (o[3] - o[1]) or y1 - y0 >= FAR * (o[4] - o[2]))
+	local k = (host == id and box and box.far and box.own == o) and FAR_BACK or FAR
+	local far = x0 and o and not mod.db.abOfficial and (x1 - x0 >= k * (o[3] - o[1]) or y1 - y0 >= k * (o[4] - o[2]))
 	if host == id and box and far then
 		if box.far and box.own == o then return end
 	elseif host == id and box and not box.far and (not x0 or (x0 >= box[1] and y0 >= box[2] and x1 <= box[3] and y1 <= box[4])) then

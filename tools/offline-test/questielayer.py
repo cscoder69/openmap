@@ -307,6 +307,18 @@ class Layer(unittest.TestCase):
         self.lua.execute("Look(0.45, 0.45, 0.05, 0.05)")    # (back to the whole zone)
         self.check("On(here) and On(next_)", "zoomed in again, the next zone's icons not back")
 
+    def test_zooming_to_and_fro_over_the_far_line_asks_once(self):
+        self.lua.execute("calls = 0 local f = Questie.API.SetWorldMapViewport"
+                         " Questie.API.SetWorldMapViewport = function(...) calls = calls + 1 return f(...) end")
+        self.lua.execute("GoTo(1)")
+        self.set_up()
+        self.lua.execute("Look(0.45, 0.45, 0.15, 0.15)")    # (far out: 3 zones wide)
+        self.lua.execute("calls = 0 for i = 1, 10 do Look(0.45, 0.45, 0.12, 0.12) Look(0.45, 0.45, 0.13, 0.13) end")
+        self.assertEqual(self.lua.eval("calls"), 0, "zooming to and fro over the far line asked Questie each time")
+        self.check("not On(next_)")
+        self.lua.execute("Look(0.45, 0.45, 0.05, 0.05)")    # (well in: the icons round it again)
+        self.check("On(here) and On(next_)", "zoomed in past the line back, the next zone's icons not back")
+
     def test_the_worlds_map_zoomed_out_only_your_zones_icons(self):
         if QUESTIE:
             self.skipTest("the stand-in's world projection")
