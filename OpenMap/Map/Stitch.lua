@@ -196,8 +196,11 @@ end
 -- few dozen tiles drawn till then instead of every zone's hundreds of masked textures. The zones whose art is finer
 -- (ns.MapZoneArt.finer: nine small ones, Redridge's 21) hand over as before, against the tiles' own px, and so do
 -- the tiles over them (Baked.Build: early) and the zones those tiles share (Baked.Early: their live layers under
--- the tiles as they go). English only: another language's tiles hand over as before
-Baked.handPx = ns.MapZoneArt and (Baked.english and ns.MapZoneArt.handPx or ns.MapZoneArt.px)
+-- the tiles as they go). English, and the languages baked as sharp (Baked.sharp); the others' tiles hand over as before
+-- (a language's set baked as the English one is, ZoneArt.lua's sharp: as far in as English)
+Baked.sharp = Baked.english or (Baked.lettered and ns.MapZoneArt and ns.MapZoneArt.sharp
+	and ns.MapZoneArt.sharp[GetLocale()]) or false
+Baked.handPx = ns.MapZoneArt and (Baked.sharp and ns.MapZoneArt.handPx or ns.MapZoneArt.px)
 Baked.liveEarly, Baked.warmEarly, Baked.earlyA, Baked.early = 1, false, 1, {}
 
 -- The live zone layers' regions (tilesRoot, overlayRoot, coreRoot: thousands of textures and their

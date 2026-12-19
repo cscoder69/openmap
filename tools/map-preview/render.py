@@ -1767,8 +1767,12 @@ def bake_zones():
     import zoneart
     root_ = os.path.join(TEXDIR, "MapZones")
     print("left out", zoneart.share(root_), "tiles the English set has", flush=True)
-    zoneart.write(os.path.join(WM, "ZoneArt.lua"), BUILD, ZONE_PX, ZONE_TILE, ZONE_STEP, BAKE_DESAT, ZONE_MATCH, made, root_,
-                  HAND_PX, finer_zones())
+    # (a language baked now is as sharp as the English set: kept in `sharp` with those baked so before)
+    was_ = os.path.join(WM, "ZoneArt.lua")
+    sharp_ = set(zoneart.read(was_)["sharp"]) if os.path.exists(was_) else set()
+    if not ENGLISH: sharp_.add(LOCALE)
+    zoneart.write(was_, BUILD, ZONE_PX, ZONE_TILE, ZONE_STEP, BAKE_DESAT, ZONE_MATCH, made, root_,
+                  HAND_PX, finer_zones(), sorted(sharp_))
     print("baked", len(made), "zone tiles", flush=True)
 
 FOG_S = 0.62                    # the shade's alpha the fog is baked at (Stitch.lua's UNDISCOVERED[4]; Darkening

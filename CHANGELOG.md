@@ -4,6 +4,8 @@
 
 ### Improved
 
+- **Portuguese (ptBR): the map's ready-made tiles baked again, sharper, and used twice as far in**, as the English
+  ones are: from far out to well into a zone the map draws a few dozen tiles instead of every zone's layers.
 - **The whole world's map is read once and kept** (with "Keep the map's art warm", on by default): its few hundred
   ready-made tiles, about 70 MB, are read a few a frame after you log in, never in a fight, and held for the session.
   Opening the map anywhere, or panning far from where it opened, no longer waits for them. `/openmap warm` turns it

@@ -245,6 +245,34 @@ class WorldHoldTests(unittest.TestCase):
         self.assertEqual(self.held(), [])
 
 
+class HandOverTests(unittest.TestCase):
+    """where the live layers take over from the baked tiles (Stitch.lua's Baked.handPx): English, and a language
+    whose set is baked as sharp (ZoneArt.lua's sharp), at handPx; another language's set at the tiles' px"""
+    def px(self, locale, sharp):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute("loc = ... ns = { MapZoneArt = { px = 16, handPx = 32, locales = { ptBR = true, deDE = true }, sharp = %s } }"
+                    " function GetLocale() return loc end TEX = ''" % sharp, locale)
+        src = STITCH.read_text(encoding="utf-8")
+        start = src.index("local Baked = {")
+        end = src.index("Baked.handPx = ", start)
+        end = src.index("\n", end) + 1
+        lua.execute(src[start:end].replace("local Baked", "Baked", 1))
+        return lua.eval("Baked.handPx")
+
+    def test_english(self):
+        self.assertEqual(self.px("enUS", "nil"), 32)
+
+    def test_a_sharp_language(self):
+        self.assertEqual(self.px("ptBR", "{ ptBR = true }"), 32)
+
+    def test_a_language_baked_before(self):
+        self.assertEqual(self.px("deDE", "{ ptBR = true }"), 16)
+        self.assertEqual(self.px("ptBR", "nil"), 16)
+
+    def test_a_language_with_no_set(self):
+        self.assertEqual(self.px("frFR", "{ frFR = true }"), 16)
+
+
 class BakedBuildTests(unittest.TestCase):
     """Baked.Build: a language's tiles from its own set, but those it shares with English (ns.MapZoneArt.shared)
     from the English one (paths with / here: the game's are \\)"""

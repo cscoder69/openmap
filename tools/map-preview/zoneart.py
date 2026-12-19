@@ -59,7 +59,7 @@ def shared(root, tiles):
     return out
 
 
-def write(path, build, px, size, step, desat, match, tiles, root, hand_px=None, finer=None):
+def write(path, build, px, size, step, desat, match, tiles, root, hand_px=None, finer=None, sharp=None):
     """ZoneArt.lua: the tiles baked (keys i * 256 + j), the settings they're baked at, the px the live layers
     take over at (and the zones finer than the tiles), the languages with sets of their own and the tiles
     each takes from the English set"""
@@ -90,6 +90,11 @@ def write(path, build, px, size, step, desat, match, tiles, root, hand_px=None, 
                 if keys:
                     f.write("\t\t%s = {\n%s\t\t},\n" % (loc, rows(keys, "\t\t\t")))
             f.write("\t},\n")
+            # (the languages whose sets render.py baked as the English one is, cubic: Stitch.lua's Baked.handPx for them too)
+            sharp_ = sorted(l for l in (sharp or []) if l in locs)
+            if sharp_ and hand_px is not None:
+                f.write("\tsharp = { %s },   -- languages whose sets are as sharp as the English one: handPx for them too\n"
+                        % ", ".join("%s = true" % l for l in sharp_))
         f.write("}\n")
 
 
@@ -104,7 +109,9 @@ def read(path):
             "tiles": [int(v) for v in re.findall(r"\d+", tiles)],
             "hand_px": int(num("handPx")) if re.search(r"\bhandPx = ", src) else None,
             "finer": [int(v) for v in re.findall(r"\d+", re.search(r"\bfiner = \{([^}]*)\}", src).group(1))]
-            if re.search(r"\bfiner = \{", src) else None}
+            if re.search(r"\bfiner = \{", src) else None,
+            "sharp": re.findall(r"(\w+) = true", re.search(r"\bsharp = \{([^}]*)\}", src).group(1))
+            if re.search(r"\bsharp = \{", src) else []}
 
 
 if __name__ == "__main__":
@@ -115,6 +122,6 @@ if __name__ == "__main__":
     art = read(path)
     print("left out", share(root), "tiles the English set has")
     write(path, art["build"], art["px"], art["size"], art["step"], art["desat"], art["match"], art["tiles"], root,
-          art["hand_px"], art["finer"])
+          art["hand_px"], art["finer"], art["sharp"])
     for loc, keys in sorted(shared(root, art["tiles"]).items()):
         print(loc, len(keys), "from the English set")
