@@ -130,7 +130,9 @@ local function Release(icon) on[icon] = nil icon:Hide() icon:ClearAllPoints() ic
 local function Update(icon, d)
 	local of = rects[mapID] and rects[mapID][d.uiMapID]
 	local x, y
-	if of then x, y = of[1] + d.mapX * of[3], of[2] + d.mapY * of[4] elseif d.uiMapID == mapID then x, y = d.mapX, d.mapY end
+	if of then x, y = of[1] + d.mapX * of[3], of[2] + d.mapY * of[4] elseif d.uiMapID == mapID then x, y = d.mapX, d.mapY
+	elseif mapID == 947 and RECT[d.uiMapID] then   -- (the world's own map: where the zone lies on it, as HBD has it)
+		local r = RECT[d.uiMapID] x, y = r[1] + d.mapX * (r[2] - r[1]), r[3] + d.mapY * (r[4] - r[3]) end
 	local b = boxes[mapID] or { 0, 0, 1, 1 }
 	if not (x and x >= b[1] and x <= b[3] and y >= b[2] and y <= b[4]) then if on[icon] then Release(icon) end return end
 	if not layer then map:AcquirePin() end
@@ -303,6 +305,26 @@ class Layer(unittest.TestCase):
         self.assertEqual(self.lua.eval("calls"), 0, "panning and zooming far out asked Questie again")
         self.lua.execute("Look(0.45, 0.45, 0.05, 0.05)")    # (back to the whole zone)
         self.check("On(here) and On(next_)", "zoomed in again, the next zone's icons not back")
+
+    def test_the_worlds_map_zoomed_out_only_your_zones_icons(self):
+        if QUESTIE:
+            self.skipTest("the stand-in's world projection")
+        self.lua.execute("""
+            player = 1
+            C_Map.GetBestMapForUnit = function() return player end
+            C_Map.GetMapInfo = function(id) return { mapType = (id == 1 or id == 2) and 3 or 2, parentMapID = 947 } end
+            ns.Safe.Value = function(v) return v end
+            calls = 0 local f = Questie.API.SetWorldMapViewport
+            Questie.API.SetWorldMapViewport = function(...) calls = calls + 1 return f(...) end
+        """)
+        self.lua.execute("GoTo(947) Look(0.5, 0.5, 0.5, 0.5)")
+        self.set_up()
+        self.check("On(here)")
+        self.check("not On(next_)", "the whole world in view: a zone you're not in laid out")
+        self.lua.execute("calls = 0 for i = 1, 10 do Look(0.5 + i * 0.01, 0.5, 0.5 - i * 0.01, 0.5 - i * 0.01) end")
+        self.assertEqual(self.lua.eval("calls"), 0, "panning and zooming far out on the world's map asked Questie again")
+        self.lua.execute("Look(0.49, 0.45, 0.03, 0.03)")    # (zoomed in where the two zones meet)
+        self.check("On(here) and On(next_)", "zoomed in: the icons round the view")
 
     def test_quest_icons_over_openmaps(self):
         self.set_up()

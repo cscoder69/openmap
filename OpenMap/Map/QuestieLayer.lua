@@ -37,6 +37,7 @@ local host, box                 -- the map the box is set on, and the box: { x0,
 local level, lowLevel           -- the base levels asked for (quest icons', townsfolk's), or nil
 local failed                    -- Questie.API raised an error: left alone till the next reload
 local settle = { at = 0 }       -- the last Sync's time (the view moving calls it every frame), and a shrink waiting
+local WHOLE = { 0, 0, 1, 1 }    -- a zone's own map, all of it (its rectangle on itself)
 
 local CALLS = { "SetWorldMapZoneTransform", "SetWorldMapViewport", "ClearWorldMapViewport", "SetWorldMapIconBaseFrameLevel" }
 local found                     -- Questie.API, once it has them all
@@ -120,18 +121,24 @@ local function Sync()
 	if (want ~= level or low ~= lowLevel) and Ask(api.SetWorldMapIconBaseFrameLevel, want, low) then level, lowLevel = want, low end
 	local id = map:GetMapID()
 	if not id then return end
-	if id == S.WORLD then                                    -- (the whole world: Questie's own places are right)
+	local world = id == S.WORLD                              -- (the world's own map: Questie's own places are right)
+	if world and mod.db.abOfficial then
 		if host then ClearBox(api) end
 		return
 	end
-	PlaceZones(api, id)
-	if failed then return end
+	if not world then
+		PlaceZones(api, id)
+		if failed then return end
+	end
+	-- the map underneath's own rectangle on it: all of it, or on the world's own map the zone you're in (settle.Own)
+	local o = world and settle.Own() or WHOLE
 	local x0, y0, x1, y1 = ViewBox(id, 1)
-	-- (zoomed out till the view is FAR maps wide: the map underneath's own icons only, as on Blizzard's map. Its
-	-- neighbours' were every icon round it, 695 in Thousand Needles, the most costly part of a pan or zoom there)
-	local far = x0 and not mod.db.abOfficial and (x1 - x0 >= FAR or y1 - y0 >= FAR)
+	-- (zoomed out till the view is FAR of those wide: its own icons only, as on Blizzard's map. Its neighbours'
+	-- were every icon round it, 695 in Thousand Needles, and on the world's map every one Questie has, 694: the most
+	-- costly part of a pan or zoom there, and a frame of a quarter of a second as you zoomed)
+	local far = x0 and o and not mod.db.abOfficial and (x1 - x0 >= FAR * (o[3] - o[1]) or y1 - y0 >= FAR * (o[4] - o[2]))
 	if host == id and box and far then
-		if box.far then return end
+		if box.far and box.own == o then return end
 	elseif host == id and box and not box.far and (not x0 or (x0 >= box[1] and y0 >= box[2] and x1 <= box[3] and y1 <= box[4])) then
 		-- (zoomed in since: a smaller box once the view holds still, settle.Shrink)
 		if x0 and not mod.db.abOfficial and box[3] - box[1] > (x1 - x0) * VIEW_BOX * REBOX and not settle.waiting then
@@ -142,15 +149,48 @@ local function Sync()
 	end
 	if host and host ~= id then ClearBox(api) end
 	x0, y0, x1, y1 = ViewBox(id, VIEW_NEAR)
-	local b = { math.min(-NEAR, x0 or 0), math.min(-NEAR, y0 or 0), math.max(1 + NEAR, x1 or 1), math.max(1 + NEAR, y1 or 1) }
+	local b
+	if world then                                            -- (no map underneath to keep room round)
+		b = x0 and { x0, y0, x1, y1 } or { 0, 0, 1, 1 }
+	else
+		b = { math.min(-NEAR, x0 or 0), math.min(-NEAR, y0 or 0), math.max(1 + NEAR, x1 or 1), math.max(1 + NEAR, y1 or 1) }
+	end
 	-- (the map and half its width round it, or the view and half again round it, whichever is more; then no more
 	-- than VIEW_BOX views: the same box as before zoomed out, the view and some room to pan zoomed in)
 	x0, y0, x1, y1 = ViewBox(id, VIEW_BOX)
 	if x0 and not mod.db.abOfficial then b = { math.max(b[1], x0), math.max(b[2], y0), math.min(b[3], x1), math.min(b[4], y1) } end
-	if far then b = { -OWN, -OWN, 1 + OWN, 1 + OWN, far = true } end
+	if far then
+		local mw, mh = (o[3] - o[1]) * OWN, (o[4] - o[2]) * OWN
+		b = { o[1] - mw, o[2] - mh, o[3] + mw, o[4] + mh, far = true, own = o }
+	end
+	if b[1] >= b[3] or b[2] >= b[4] then return end          -- (a view off the map altogether)
 	if Ask(api.SetWorldMapViewport, id, b[1], b[2], b[3], b[4]) then host, box = id, b end
 end
 mod.SyncQuestieLayer = Sync
+-- on the world's own map, the zone you're in: its rectangle on the world { left, top, right, bottom } (the same table
+-- while it's the same zone: a new one asks Questie anew), or nil (an instance: none). Looked up at most every 2 s
+local own = { at = -10 }
+function settle.Own()
+	local now = GetTime()
+	if now - own.at < 2 then return own.rect end
+	own.at = now
+	local id = C_Map and C_Map.GetBestMapForUnit and ns.Safe.Value(C_Map.GetBestMapForUnit("player"))
+	local rect
+	for _ = 1, 5 do                                          -- (a cave's or a part's map: the zone it's in)
+		local info = id and C_Map.GetMapInfo(id)
+		if not info then break end
+		if info.mapType == 3 then
+			local l, r, t, b = S.Rect(id)
+			if l and r > l and b > t then rect = { l, t, r, b } end
+			break
+		end
+		id = info.parentMapID
+	end
+	local was = own.rect
+	if not (rect and was and rect[1] == was[1] and rect[2] == was[2] and rect[3] == was[3] and rect[4] == was[4]) then own.rect = rect end
+	return own.rect
+end
+
 function settle.Shrink()
 	local still = GetTime() - settle.at
 	if still < SETTLE * 0.9 then C_Timer.After(SETTLE - still, settle.Shrink) return end
