@@ -23,6 +23,7 @@ timers = {}
 C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
 clock = 0
 function GetTime() return clock end
+function debugprofilestop() return clock * 1000 end
 function Settle() clock = clock + 1 NextFrame() NextFrame() end
 function NextFrame() local now = timers timers = {} for _, fn in ipairs(now) do fn() end end
 function hooksecurefunc(t, name, fn)

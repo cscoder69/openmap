@@ -30,7 +30,7 @@ local frames                    -- each frame's time (ms) while one is being tim
 local hidden                    -- regions a part's turned off for, kept hidden every frame
 local home                      -- the view it started from: { u, v, zoom }
 local out                       -- the results' lines
-local marks                     -- each frame timed: { Lua heap (KB), files given out so far (S.loads) }
+local marks                     -- each frame timed: { Lua heap (KB), files given out so far (S.loads), Questie asks and their ms so far }
 
 -- each frame of `sec` seconds: each(t) first
 local function Run(sec, each)
@@ -79,6 +79,9 @@ local function Time(sec, each)
 	local why = ""
 	if at[wi] and at[wi - 1] then
 		why = ("heap %+.0f MB, %d files"):format((at[wi][1] - at[wi - 1][1]) / 1024, at[wi][2] - at[wi - 1][2])
+		-- (and Questie asked to redraw its icons, QuestieLayer.lua's Ask: how many times, how long it took)
+		local asks = (at[wi][3] or 0) - (at[wi - 1][3] or 0)
+		if asks > 0 then why = why .. (", Questie asked %d (%.0f ms)"):format(asks, (at[wi][4] or 0) - (at[wi - 1][4] or 0)) end
 	end
 	local n, sum = #list, 0
 	if n == 0 then return { mean = 0, p90 = 0, worst = 0, parts = {} } end
@@ -393,7 +396,7 @@ driver:SetScript("OnUpdate", function(_, elapsed)
 	end
 	if frames then
 		frames[#frames + 1] = elapsed * 1000
-		marks[#marks + 1] = { collectgarbage("count"), S.loads or 0 }
+		marks[#marks + 1] = { collectgarbage("count"), S.loads or 0, S.questieAsks or 0, S.questieMs or 0 }
 	end
 	for _, r in ipairs(hidden or {}) do if r:IsShown() then r:Hide() end end
 	local ok, err = coroutine.resume(course, elapsed)

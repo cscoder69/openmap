@@ -56,8 +56,11 @@ end
 mod.QuestieApi = Api
 
 local function Ask(fn, ...)
+	local t0 = debugprofilestop()
 	local ok, done = pcall(fn, ...)
 	if not ok then failed = true end
+	-- (for /openmap bench's worst frame: how long Questie took to answer, all asks so far)
+	S.questieAsks, S.questieMs = (S.questieAsks or 0) + 1, (S.questieMs or 0) + debugprofilestop() - t0
 	return ok and done
 end
 
