@@ -5,6 +5,7 @@ local _, ns = ...
 
 ns.MapChangelog = {
 	{ version = "Unreleased", date = "", heads = { [1] = "Improved", }, items = {
+		"|cff6e2c0aSmoother panning and zooming in with Questie's icons|r: zoomed in, only Questie's icons round what you see are laid out, not the whole zone's and its neighbours'. Every one of them was laid out again on every frame of a pan or a zoom, off the screen or not. Zoomed out, the same icons show as before.",
 		"|cff6e2c0aThe map's own art takes a quarter of the memory|r (#285, #730): the painted gaps, the minimap shown at the middle zooms, the drawn dungeon maps, the cities' banners and the other colour pictures OpenMap brings come compressed the way the game's own map tiles are, with smaller copies for when they're drawn small. 122 MB of files become 35 MB, they load faster as the map opens and they shimmer less zoomed out. They look the same.",
 	} },
 	{ version = "v0.8.19.2", date = "2026-12-16", heads = { [1] = "Fixed", }, items = {

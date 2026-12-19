@@ -254,6 +254,28 @@ class Layer(unittest.TestCase):
         self.assertEqual(self.lua.eval("calls"), 1)
         self.check("On(far)")
 
+    def test_zoomed_in_only_the_icons_round_the_view(self):
+        self.lua.execute("GoTo(1)")
+        self.set_up()
+        self.check("On(here) and On(next_)")                # (the whole zone in view: as before)
+        self.lua.execute("Look(0.45, 0.45, 0.002, 0.002)")  # (zoomed in on its middle: 25x)
+        self.check("On(here)")
+        self.check("not On(next_)", "the next zone's icon, 0.7 widths off a view of 0.04, still laid out")
+        self.lua.execute("Look(0.4995, 0.45, 0.002, 0.002)")   # (panned to the zone's edge: the next one's near)
+        self.lua.execute("Look(0.5195, 0.45, 0.002, 0.002)")   # (... and onto it)
+        self.check("On(next_)")
+        self.check("not On(here)")
+
+    def test_zooming_in_asks_once_a_doubling(self):
+        self.lua.execute("calls = 0 local f = Questie.API.SetWorldMapViewport"
+                         " Questie.API.SetWorldMapViewport = function(...) calls = calls + 1 return f(...) end")
+        self.set_up()
+        self.lua.execute("calls = 0 for i = 1, 10 do Look(0.45, 0.45, 0.05 * 0.95 ^ i, 0.05 * 0.95 ^ i) end")
+        self.assertLessEqual(self.lua.eval("calls"), 1, "every zoom step asked Questie again")
+        self.lua.execute("calls = 0 for i = 1, 40 do Look(0.45, 0.45, 0.05 * 0.9 ^ i, 0.05 * 0.9 ^ i) end")
+        self.assertGreater(self.lua.eval("calls"), 2, "zoomed in 70x on the box of the whole zone")
+        self.assertLess(self.lua.eval("calls"), 12)
+
     def test_quest_icons_over_openmaps(self):
         self.set_up()
         level = self.lua.eval("levels[#levels]")

@@ -17,6 +17,10 @@ local mod = ns:GetModule("worldmap")
 
 local NEAR = 0.5                -- how far round the map underneath (its widths) icons show (Extras.lua's)
 local VIEW_NEAR = 1.5           -- ... and round the view, out to this many times its half-size (Extras.lua's)
+local VIEW_BOX = 2              -- but never past this many times the view's size: zoomed in, the whole zone and half
+                                --  its width round it was hundreds of Questie's icons off the screen, every one laid
+                                --  out again on every frame of a pan or zoom (/openmap bench: "every addon's map pins")
+local REBOX = 2                 -- a box this many times wider than VIEW_BOX views (zoomed in since): asked for anew
 local ICONS_ABOVE = 5           -- OpenMap's icon sets' levels over S.iconLevel, at the most (Extras.lua's)
 local QUEST_OVER = 4            -- Questie's quest icons start this many levels over the base, its townsfolk on it
 local MOST_LEVEL = 8992         -- the highest base Questie takes
@@ -116,10 +120,15 @@ local function Sync()
 	PlaceZones(api, id)
 	if failed then return end
 	local x0, y0, x1, y1 = ViewBox(id, 1)
-	if host == id and box and (not x0 or (x0 >= box[1] and y0 >= box[2] and x1 <= box[3] and y1 <= box[4])) then return end
+	if host == id and box and (not x0 or (x0 >= box[1] and y0 >= box[2] and x1 <= box[3] and y1 <= box[4]
+		and box[3] - box[1] <= (x1 - x0) * VIEW_BOX * REBOX)) then return end
 	if host and host ~= id then ClearBox(api) end
 	x0, y0, x1, y1 = ViewBox(id, VIEW_NEAR)
 	local b = { math.min(-NEAR, x0 or 0), math.min(-NEAR, y0 or 0), math.max(1 + NEAR, x1 or 1), math.max(1 + NEAR, y1 or 1) }
+	-- (the map and half its width round it, or the view and half again round it, whichever is more; then no more
+	-- than VIEW_BOX views: the same box as before zoomed out, the view and some room to pan zoomed in)
+	x0, y0, x1, y1 = ViewBox(id, VIEW_BOX)
+	if x0 then b = { math.max(b[1], x0), math.max(b[2], y0), math.min(b[3], x1), math.min(b[4], y1) } end
 	if Ask(api.SetWorldMapViewport, id, b[1], b[2], b[3], b[4]) then host, box = id, b end
 end
 mod.SyncQuestieLayer = Sync
