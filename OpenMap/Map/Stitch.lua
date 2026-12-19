@@ -2105,7 +2105,32 @@ local function SetLines(label, text)
 	return { { widest, text } }
 end
 
+-- a name's image (ns.MapNameArt, tools/map-preview/nameart.py: the name lettered as below, its halo and all, in the
+-- client's language) in place of its lettering: one texture, where the lettering is nine font strings a letter, every
+-- one drawn again at its new size on each frame of a zoom. Only where the client's name is the one baked
+names.Image = function(f, label)   -- (on names: the file is at Lua's limit of 200 locals)
+	local art = ns.MapNameArt and GetLocale and ns.MapNameArt[GetLocale()]
+	if not art then return false end
+	if not names.index then
+		names.index = {}
+		for i, l in ipairs(ns.MapLabels or NONE) do names.index[l] = i end
+	end
+	local i = names.index[label]
+	local a = i and art[i]
+	if not (a and a.text == NameOf(label)) then return false end
+	local tex = f:CreateTexture(nil, "ARTWORK")
+	if tex:SetTexture(TEX .. "MapNames\\" .. GetLocale() .. "\\" .. i, nil, nil, "TRILINEAR") == false then
+		tex:Hide()
+		return false
+	end
+	tex:SetTexCoord(0, a.u, 0, a.v)
+	tex:SetPoint("TOPLEFT", f, "TOPLEFT", a.x, -a.y)
+	tex:SetSize(a.w * a.u, a.h * a.v)
+	return true
+end
+
 local function Letter(f, label)
+	if names.Image(f, label) then return end
 	local p = Place(label.map)
 	if not p then return end
 	local ink, glow = label.ink, label.glow
@@ -3641,6 +3666,9 @@ function S.BakedFiles()
 	for _, tile in ipairs(Baked.fine and Baked.fine.made and not Baked.fine.off and Baked.fine.tiles or NONE) do
 		if not tile.missing then files[#files + 1] = tile.dir .. tile.name end
 	end
+	-- (and the names' images, names.Image's)
+	local art = ns.MapNameArt and GetLocale and ns.MapNameArt[GetLocale()]
+	for i in pairs(art or NONE) do files[#files + 1] = TEX .. "MapNames\\" .. GetLocale() .. "\\" .. i end
 	return files
 end
 
