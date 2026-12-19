@@ -202,6 +202,19 @@ Baked.sharp = Baked.english or (Baked.lettered and ns.MapZoneArt and ns.MapZoneA
 	and ns.MapZoneArt.sharp[GetLocale()]) or false
 Baked.handPx = ns.MapZoneArt and (Baked.sharp and ns.MapZoneArt.handPx or ns.MapZoneArt.px)
 Baked.liveEarly, Baked.warmEarly, Baked.earlyA, Baked.early = 1, false, 1, {}
+-- The second level, finer (ns.MapZoneArtFine, render.py --bake-fine: MapZonesFine\, a language's in its own folder):
+-- every zone's art as sharp as it is, so past the first level's own px these tiles fade in over it, in place of the
+-- live layers, which then never come in (their hundreds of textures, each file read the first time a place is
+-- zoomed into: a stall). Keep-warm holds them all (Extras.lua's WorldHold). Only in a language it's baked for
+Baked.fineA = 0
+if ns.MapZoneArtFine then
+	local fa, loc = ns.MapZoneArtFine, GetLocale and GetLocale() or "enUS"
+	if Baked.english and fa.english then
+		Baked.fine = { path = TEX .. "MapZonesFine\\", tiles = {}, missing = 0 }
+	elseif not Baked.english and fa.locales and fa.locales[loc] then
+		Baked.fine = { path = TEX .. "MapZonesFine\\" .. loc .. "\\", tiles = {}, missing = 0 }
+	end
+end
 
 -- The live zone layers' regions (tilesRoot, overlayRoot, coreRoot: thousands of textures and their
 -- masks) are anchored only while they can show. Every region is placed on root, and each frame of a
@@ -244,10 +257,14 @@ local function ApplyDetail()
 	-- (the zones whose art is finer than the tiles, and those sharing their tiles, hand over first: Baked.handPx)
 	local liveE = Baked.use and Baked.liveEarly or 1
 	local warmE = Baked.use and Baked.warmEarly or false
+	-- (the finer level, where there is one: in place of the live layers, which never come in then)
+	Baked.fineOn = (Baked.use and Baked.fine and Baked.fine.made and not Baked.fine.off and not S.terrainView) and true or false
+	if Baked.fineOn then live, warm, liveE, warmE = 0, false, 0, false end
 	-- (the tiles held while zones' files are still coming in, however they came to be wanted: a quick
 	-- zoom brings more zones into view after the live layers came on, and they'd show as parchment)
 	Baked.holding = d > 0.001 and (liveE > 0 or warmE) and Baked.use and Baked.busy or false
 	local key = live + (warm and 2 or 0) + (Baked.holding and 4 or 0) + liveE * 8 + (warmE and 16 or 0) + (S.terrainView and 32 or 0)
+		+ (Baked.fineOn and (1 + Baked.fineA) * 64 or 0)
 	if d == appliedDetail and key == Baked.applied then return end
 	appliedDetail, Baked.applied = d, key
 	-- (the live layers at full under the tiles, from just before the handover: Baked, above. detailLive: any
@@ -2323,6 +2340,7 @@ function S.SetZoom(zoom, scale)
 		end
 		-- (the zones whose art is finer than the tiles against the tiles' px; the rest against handPx: Baked.handPx)
 		Baked.liveEarly, Baked.warmEarly = Share(r)
+		Baked.fineA = Baked.liveEarly           -- (the finer level: in as the first is magnified, Baked.fine)
 		Baked.live, Baked.warm = Share(r * ns.MapZoneArt.px / Baked.handPx)
 	end
 	ApplyDetail()
@@ -3519,7 +3537,7 @@ ShowZone = function(mapID)
 			-- over the darkened ones (Shade.Pieces), covering four fifths, so from Soften's zoom to the minimap's
 			-- the darkening all but went, and came back each time the map moved and the blur rested)
 			and not (e.blur and un and Shade.on)
-		if near and drawn and inside and (liveOn or Live.seen) and tex.omFile and not tex.omQueued then
+		if near and drawn and inside and (liveOn or (Live.seen and not (e.layer and Baked.fineOn))) and tex.omFile and not tex.omQueued then
 			tex.omQueued = true
 			loadQueue[#loadQueue + 1] = tex
 			loader:Show()
@@ -3617,6 +3635,9 @@ function S.BakedFiles()
 	for _, tile in ipairs(Baked.tiles) do
 		if not tile.missing then files[#files + 1] = (tile.dir or Baked.path) .. tile.name end
 	end
+	for _, tile in ipairs(Baked.fine and Baked.fine.made and not Baked.fine.off and Baked.fine.tiles or NONE) do
+		if not tile.missing then files[#files + 1] = tile.dir .. tile.name end
+	end
 	return files
 end
 
@@ -3668,6 +3689,7 @@ function S.ApplyGrade(strength, desat, unexplored)
 	if Baked.use and math.abs(bd - Baked.desat) > 0.001 then
 		Baked.desat = bd
 		for _, t in ipairs(Baked.tiles) do if t.tex then t.tex:SetDesaturation(bd) end end
+		for _, t in ipairs(Baked.fine and Baked.fine.tiles or NONE) do if t.tex then t.tex:SetDesaturation(bd) end end
 	end
 	if root then
 		appliedDetail = nil
@@ -3781,7 +3803,7 @@ function Baked.Build()
 	if not art or not root then return end
 	-- (LOCAL A/B TEST SWITCH, /openmap ab: the official hand-over, English only. Not for upstream)
 	local wm_ = ns.GetModule and ns:GetModule("worldmap")
-	if wm_ and wm_.db and wm_.db.abOfficial then Baked.handPx = Baked.english and art.handPx or art.px end
+	if wm_ and wm_.db and wm_.db.abOfficial then Baked.handPx = Baked.english and art.handPx or art.px Baked.fine = nil end
 	local f = S.NewFrame("Frame", root)
 	f:SetAllPoints(root)
 	f:SetFrameLevel(coreRoot:GetFrameLevel())   -- (in place of the live layers, under the blur and the cities)
@@ -3797,6 +3819,20 @@ function Baked.Build()
 		Baked.tiles[#Baked.tiles + 1] = { name = i .. "_" .. j, x = x, y = y, size = size,
 			dir = shared[key] and TEX .. "MapZones\\" or Baked.path,
 			u0 = x / W, v0 = y / H, u1 = (x + size) / W, v1 = (y + size) / H }
+	end
+	-- (the finer level's tiles, in the same frame over the first's: Baked.fine)
+	local fa, fine = ns.MapZoneArtFine, Baked.fine
+	if fine and fa and fa.tiles and #fa.tiles > 0 then
+		local fsize = fa.step / fa.px
+		fine.inset = (fa.size - fa.step) / 2 / fa.size
+		for _, key in ipairs(fa.tiles) do
+			local i, j = math.floor(key / 256), key % 256
+			local x, y = i * fsize, j * fsize
+			fine.tiles[#fine.tiles + 1] = { name = i .. "_" .. j, x = x, y = y, size = fsize, dir = fine.path,
+				u0 = x / W, v0 = y / H, u1 = (x + fsize) / W, v1 = (y + fsize) / H }
+		end
+		fine.made = true
+		return                                  -- (no early hand-over: the finer level carries those zones too)
 	end
 	-- (the tiles over a zone whose art is finer than they are: they go at the tiles' own px, Baked.handPx)
 	if Baked.handPx ~= art.px and art.finer then
@@ -3823,6 +3859,48 @@ function Baked.Early(mapID)
 	return e
 end
 
+-- the finer level's tiles near the view (S.Cull's box) while it shows (`a`, its alpha), as Baked.Cull's: made the first
+-- time, over the first level's (OVERLAY), each faded toward `a`. Three it can't find: the live layers as before
+function Baked.CullFine(f, box, a)
+	local fine = Baked.fine
+	for _, t in ipairs(fine.tiles) do
+		local near = a > 0 and t.u1 > box[1] and t.u0 < box[3] and t.v1 > box[2] and t.v0 < box[4]
+		if near and not t.tex then
+			t.tex = f:CreateTexture(nil, "OVERLAY")
+			local ok = t.tex:SetTexture(t.dir .. t.name, nil, nil, "TRILINEAR")
+			t.tex:SetTexCoord(fine.inset, 1 - fine.inset, fine.inset, 1 - fine.inset)
+			t.tex:SetDesaturation(Baked.desat)
+			Record(t.tex, t.x, t.y, t.size, t.size)
+			t.tex:SetAlpha(0)
+			t.a, t.shown = nil, true
+			if ok == false then
+				t.missing, t.shown = true, false
+				t.tex:Hide()
+				fine.missing = fine.missing + 1
+				if fine.missing == 3 then
+					fine.off = true
+					if lastGrade then C_Timer.After(0, function() S.ApplyGrade(unpack(lastGrade)) end) end
+				end
+			end
+		end
+		if t.tex and not t.missing then
+			if t.shown ~= near then
+				t.shown = near
+				if near then
+					if not t.tex:GetPoint() then PlaceRecord(t.tex.omRec) end
+				else
+					t.tex:ClearAllPoints()
+				end
+				t.tex:SetShown(near)
+			end
+			if near and t.a ~= a then
+				t.a = a
+				t.tex:SetAlpha(a)
+			end
+		end
+	end
+end
+
 -- /openmap status: baked tiles the game couldn't find (#349, #353), and where it looked
 function S.BakedMissing() return Baked.missing or 0, Baked.path end
 -- /openmap status: the baked tiles made so far (their files set), of all of them
@@ -3841,8 +3919,10 @@ function Baked.Cull()
 	local f, box = Baked.frame, cullBox
 	if not f or not f:IsShown() or not box then return end
 	local ea = Baked.earlyA or 1                    -- (the early tiles' share of the frame's alpha: ApplyDetail)
+	local fa = Baked.fineOn and Baked.fineA or 0    -- (the finer level's alpha: all of it in, the first's tiles go)
+	if Baked.fine and Baked.fine.made then Baked.CullFine(f, box, fa) end
 	for _, t in ipairs(Baked.tiles) do
-		local near = (not t.early or ea > 0) and t.u1 > box[1] and t.u0 < box[3] and t.v1 > box[2] and t.v0 < box[4]
+		local near = fa < 1 and (not t.early or ea > 0) and t.u1 > box[1] and t.u0 < box[3] and t.v1 > box[2] and t.v0 < box[4]
 		if near and not t.tex then
 			t.tex = f:CreateTexture(nil, "ARTWORK")
 			local ok = t.tex:SetTexture(t.dir .. t.name, nil, nil, "TRILINEAR")

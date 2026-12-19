@@ -75,6 +75,7 @@ Data\Forever\Labels.lua
 Data\Forever\Banners.lua
 Data\Forever\Letters.lua
 Data\Forever\ZoneArt.lua
+Data\Forever\ZoneArtFine.lua
 Data\Forever\Fog.lua
 Data\Forever\Chart.lua
 Data\Forever\Explore.lua

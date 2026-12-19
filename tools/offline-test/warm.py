@@ -180,7 +180,7 @@ class WorldHoldTests(unittest.TestCase):
     def setUp(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute("""
-            S = { built = true }
+            NONE, S = {}, { built = true }
             Baked = { frame = {}, use = true, path = "Tiles/", tiles = {} }
             for i = 1, 20 do Baked.tiles[i] = { name = "t" .. i } end
             Baked.tiles[3].missing = true
@@ -301,6 +301,90 @@ class BakedBuildTests(unittest.TestCase):
     def test_english_all_its_own(self):
         self.lua.execute("Baked.tiles, Baked.path, Baked.shared = {}, 'Tex/MapZones/', nil Baked.Build()")
         self.assertEqual(set(self.dirs().values()), {"Tex/MapZones/"})
+
+
+class FineTests(unittest.TestCase):
+    """the finer level (ns.MapZoneArtFine, Stitch.lua's Baked.fine): its folder by language, its tiles built in place of
+    the early hand-over, and Baked.Cull's: shown near the view at its alpha, the first level's tiles gone once it's all in"""
+    def setup_for(self, locale, fine):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute("loc = ... ns = { MapZoneArt = { px = 16, handPx = 32, locales = { ptBR = true } }, MapZoneArtFine = %s }"
+                    " function GetLocale() return loc end TEX = 'Tex/'" % fine, locale)
+        src = STITCH.read_text(encoding="utf-8")
+        start = src.index("local Baked = {")
+        end = src.index("\nend\n", src.index("if ns.MapZoneArtFine then", start)) + 5
+        lua.execute(src[start:end].replace("local Baked", "Baked", 1).replace('"MapZonesFine\\\\"', '"MapZonesFine/"').replace('"\\\\"', '"/"'))
+        return lua
+
+    def test_its_folder_by_language(self):
+        both = "{ english = true, locales = { ptBR = true }, tiles = {} }"
+        self.assertEqual(self.setup_for("ptBR", both).eval("Baked.fine.path"), "Tex/MapZonesFine/ptBR/")
+        self.assertEqual(self.setup_for("enUS", both).eval("Baked.fine.path"), "Tex/MapZonesFine/")
+        self.assertIsNone(self.setup_for("deDE", both).eval("Baked.fine"))
+        self.assertIsNone(self.setup_for("enUS", "{ english = false, locales = { ptBR = true }, tiles = {} }").eval("Baked.fine"))
+        self.assertIsNone(self.setup_for("ptBR", "nil").eval("Baked.fine"))
+
+    def built(self):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        lua.execute("""
+            NONE, TEX, W, H = {}, "Tex/", 1002, 668
+            ns = { MapZoneArt = { px = 16, size = 512, step = 510, tiles = { 0 * 256 + 0 }, finer = { 7 } },
+                MapZoneArtFine = { px = 32, size = 512, step = 510, tiles = { 0 * 256 + 0, 40 * 256 + 20 } } }
+            root, coreRoot = {}, { GetFrameLevel = function() return 3 end }
+            function S_Rect() return 0, 1, 0, 1 end
+            local function Tex()
+                local t = { shown = true, a = 1 }   -- (a texture shows when made)
+                function t:SetTexture(file) self.file = file return true end
+                function t:SetTexCoord() end function t:SetDesaturation() end
+                function t:SetAlpha(a) self.a = a end function t:SetShown(on) self.shown = on end
+                function t:Hide() self.shown = false end function t:GetPoint() return self.placed end
+                function t:ClearAllPoints() self.placed = nil end
+                return t
+            end
+            function CreateFrame() return { SetAllPoints = function() end, SetFrameLevel = function() end,
+                Hide = function() end, IsShown = function() return true end, CreateTexture = function() return Tex() end } end
+            S = { NewFrame = function() return CreateFrame() end, Rect = function() return 0, 1, 0, 1 end, FadeIn = function() end,
+                SetAlphaSoft = function(t, a) t.a = a end }
+            function Record(t) t.placed = true t.omRec = {} end
+            function PlaceRecord() end
+            Baked = { tiles = {}, path = "Tex/MapZones/", handPx = 32, desat = 0,
+                fine = { path = "Tex/MapZonesFine/", tiles = {}, missing = 0 } }
+        """)
+        for name, pat in (("Baked.Build", r"\nfunction Baked\.Build\(\)\n.*?\nend\n"),
+                          ("Baked.CullFine", r"\nfunction Baked\.CullFine\(f, box, a\)\n.*?\nend\n"),
+                          ("Baked.Cull", r"\nfunction Baked\.Cull\(\)\n.*?\nend\n")):
+            lua.execute(chunk(STITCH, pat, name))
+        lua.execute("Baked.Build() cullBox = { 0, 0, 0.1, 0.1 }")
+        return lua
+
+    def test_built_with_no_early_hand_over(self):
+        lua = self.built()
+        self.assertTrue(lua.eval("Baked.fine.made"))
+        self.assertEqual(lua.eval("#Baked.fine.tiles"), 2)
+        self.assertAlmostEqual(lua.eval("Baked.fine.tiles[2].x"), 40 * 510 / 32)
+        self.assertFalse(lua.eval("Baked.tiles[1].early"), "the finer level carries the finer zones: no early hand-over")
+
+    def test_in_over_the_first_then_the_first_gone(self):
+        lua = self.built()
+        lua.execute("Baked.fineOn, Baked.fineA = true, 0 Baked.Cull = Baked.Cull or Baked_Cull")
+        lua.execute("Baked.frame.IsShown = function() return true end Baked.Cull()")
+        self.assertTrue(lua.eval("Baked.tiles[1].tex.shown"))
+        self.assertIsNone(lua.eval("Baked.fine.tiles[1].tex"), "made before it's wanted")
+        lua.execute("Baked.fineA = 0.5 Baked.Cull()")
+        self.assertTrue(lua.eval("Baked.fine.tiles[1].tex.shown and Baked.fine.tiles[1].tex.a == 0.5"))
+        self.assertTrue(lua.eval("Baked.tiles[1].tex.shown"), "the first level's tile gone before the finer one is all in")
+        self.assertIsNone(lua.eval("Baked.fine.tiles[2].tex"), "a tile far off the view made")
+        lua.execute("Baked.fineA = 1 Baked.Cull()")
+        self.assertFalse(lua.eval("Baked.tiles[1].tex.shown"))
+        lua.execute("Baked.fineA = 0 Baked.Cull()")
+        self.assertTrue(lua.eval("Baked.tiles[1].tex.shown and not Baked.fine.tiles[1].tex.shown"))
+
+    def test_its_files_held_with_the_first_levels(self):
+        lua = self.built()
+        lua.execute("S.built = true")
+        lua.execute(chunk(STITCH, r"\nfunction S\.BakedFiles\(\)\n.*?\nend\n", "S.BakedFiles"))
+        lua.execute("Baked.use = true files = S.BakedFiles()")
+        self.assertEqual([lua.eval("files")[i] for i in range(1, 4)], ["Tex/MapZones/0_0", "Tex/MapZonesFine/0_0", "Tex/MapZonesFine/40_20"])
 
 
 class WarmHoldTests(unittest.TestCase):
