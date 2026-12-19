@@ -343,7 +343,7 @@ class FineTests(unittest.TestCase):
             end
             function CreateFrame() return { SetAllPoints = function() end, SetFrameLevel = function() end,
                 Hide = function() end, IsShown = function() return true end, CreateTexture = function() return Tex() end } end
-            S = { NewFrame = function() return CreateFrame() end, Rect = function() return 0, 1, 0, 1 end, FadeIn = function() end,
+            S = { loads = 0, NewFrame = function() return CreateFrame() end, Rect = function() return 0, 1, 0, 1 end, FadeIn = function() end,
                 SetAlphaSoft = function(t, a) t.a = a end }
             function Record(t) t.placed = true t.omRec = {} end
             function PlaceRecord() end

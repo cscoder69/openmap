@@ -30,6 +30,7 @@ local frames                    -- each frame's time (ms) while one is being tim
 local hidden                    -- regions a part's turned off for, kept hidden every frame
 local home                      -- the view it started from: { u, v, zoom }
 local out                       -- the results' lines
+local marks                     -- each frame timed: { Lua heap (KB), files given out so far (S.loads) }
 
 -- each frame of `sec` seconds: each(t) first
 local function Run(sec, each)
@@ -67,10 +68,18 @@ end
 -- frame times over `sec` seconds (each(t) every frame): mean, 90th percentile, and each timed part
 -- of OpenMap's (and every addon's pins rescaling) a frame
 local function Time(sec, each)
-	frames, S.bench = {}, {}
+	frames, S.bench, marks = {}, {}, {}
 	Run(sec, each)
-	local list, parts = frames, S.bench
-	frames, S.bench = nil, nil
+	local list, parts, at = frames, S.bench, marks
+	frames, S.bench, marks = nil, nil, nil
+	-- the worst frame: what happened over it (the Lua heap shrinking: a garbage collection; the loader's count
+	-- going up: zone files read)
+	local wi, wms = 1, -1
+	for i, ms in ipairs(list) do if ms > wms then wi, wms = i, ms end end
+	local why = ""
+	if at[wi] and at[wi - 1] then
+		why = ("heap %+.0f MB, %d files"):format((at[wi][1] - at[wi - 1][1]) / 1024, at[wi][2] - at[wi - 1][2])
+	end
 	local n, sum = #list, 0
 	if n == 0 then return { mean = 0, p90 = 0, worst = 0, parts = {} } end
 	for _, ms in ipairs(list) do sum = sum + ms end
@@ -78,7 +87,7 @@ local function Time(sec, each)
 	local per = {}
 	for name, ms in pairs(parts) do per[name] = ms / n end
 	-- (worst: the longest frame, a stall the mean and p90 hide: a file read the first time a place is zoomed into)
-	return { mean = sum / n, p90 = list[math.max(1, math.floor(n * 0.9 + 0.5))], worst = list[n], parts = per }
+	return { mean = sum / n, p90 = list[math.max(1, math.floor(n * 0.9 + 0.5))], worst = list[n], why = why, parts = per }
 end
 
 -- still until the zone art in view has loaded (and a moment more)
@@ -231,8 +240,8 @@ local function Course()
 		Line("%gx | %.1f (%.1f) | %.1f (%.1f, %.0f) | %.1f (%.1f, %.0f) | %d | %d (%s %d) | %d | %d / %d / %d", z, still.mean, still.p90,
 			pan.mean, pan.p90, pan.worst, zoom.mean, zoom.p90, zoom.worst, S.DrawnCount(), pins, tostring(top), topN, QuestieIcons(),
 			c.anchored, c.drawn, c.text)
-		detail[#detail + 1] = ("  %gx pan: %s"):format(z, Parts(pan))
-		detail[#detail + 1] = ("  %gx zoom: %s"):format(z, Parts(zoom))
+		detail[#detail + 1] = ("  %gx pan: %s; worst frame: %s"):format(z, Parts(pan), pan.why)
+		detail[#detail + 1] = ("  %gx zoom: %s; worst frame: %s"):format(z, Parts(zoom), zoom.why)
 		if pan.mean > worstMs then worst, worstMs = z, pan.mean end
 	end
 	Line("")
@@ -382,7 +391,10 @@ driver:SetScript("OnUpdate", function(_, elapsed)
 		Stop(L["Bench stopped (the map closed, changed, or combat started)."])
 		return
 	end
-	if frames then frames[#frames + 1] = elapsed * 1000 end
+	if frames then
+		frames[#frames + 1] = elapsed * 1000
+		marks[#marks + 1] = { collectgarbage("count"), S.loads or 0 }
+	end
 	for _, r in ipairs(hidden or {}) do if r:IsShown() then r:Hide() end end
 	local ok, err = coroutine.resume(course, elapsed)
 	if not ok then

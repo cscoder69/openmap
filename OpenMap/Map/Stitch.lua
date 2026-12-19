@@ -2664,6 +2664,7 @@ loader:SetScript("OnUpdate", function(self)
 			fading[tex] = now
 			fadingN = fadingN + 1
 			n = n + 1
+			S.loads = S.loads + 1
 		end
 	end
 	if loadAt > #loadQueue then wipe(loadQueue) loadAt = 1 end
@@ -2709,6 +2710,7 @@ end
 -- each file arrived, a patchwork. Apart from the loader: its files in flight hold the baked tiles over the live
 -- art (Baked.busy), which a minimap tile's fade mustn't. (On S: the file is near Lua's limit of 200 locals)
 S.softIn = { list = {}, frame = CreateFrame("Frame") }
+S.loads = 0                     -- textures given their files so far: the loader's and S.FadeIn's (Bench.lua)
 S.softIn.frame:Hide()
 S.softIn.frame:SetScript("OnUpdate", function(self)
 	local now, any, steps = GetTime(), false, LOAD_PER_FRAME.steps
@@ -2730,6 +2732,7 @@ S.softIn.frame:SetScript("OnUpdate", function(self)
 	if not any then self:Hide() end
 end)
 function S.FadeIn(tex, target)
+	S.loads = S.loads + 1                       -- (/openmap bench: files given out, its worst frames')
 	tex.omTarget = target or tex.omTarget or 1
 	tex.omStep = 0
 	tex:SetAlpha(0)
@@ -3868,6 +3871,7 @@ function Baked.CullFine(f, box, a)
 		if near and not t.tex then
 			t.tex = f:CreateTexture(nil, "OVERLAY")
 			local ok = t.tex:SetTexture(t.dir .. t.name, nil, nil, "TRILINEAR")
+			S.loads = S.loads + 1
 			t.tex:SetTexCoord(fine.inset, 1 - fine.inset, fine.inset, 1 - fine.inset)
 			t.tex:SetDesaturation(Baked.desat)
 			Record(t.tex, t.x, t.y, t.size, t.size)
