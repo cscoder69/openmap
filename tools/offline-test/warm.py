@@ -348,10 +348,12 @@ class FineTests(unittest.TestCase):
             function Record(t) t.placed = true t.omRec = {} end
             function PlaceRecord() end
             Baked = { tiles = {}, path = "Tex/MapZones/", handPx = 32, desat = 0,
-                fine = { path = "Tex/MapZonesFine/", tiles = {}, missing = 0 } }
+                fine = { path = "Tex/MapZonesFine/", tiles = {}, missing = 0 },
+                coarse = { path = "Tex/MapZonesCoarse/", tiles = {}, missing = 0,
+                    art = { px = 4, size = 512, step = 510, tiles = { 0 * 256 + 0 } } } }
         """)
         for name, pat in (("Baked.Build", r"\nfunction Baked\.Build\(\)\n.*?\nend\n"),
-                          ("Baked.CullFine", r"\nfunction Baked\.CullFine\(f, box, a\)\n.*?\nend\n"),
+                          ("Baked.CullFine", r"\nfunction Baked\.CullFine\(f, box, a, level, layer\)\n.*?\nend\n"),
                           ("Baked.Cull", r"\nfunction Baked\.Cull\(\)\n.*?\nend\n")):
             lua.execute(chunk(STITCH, pat, name))
         lua.execute("Baked.Build() cullBox = { 0, 0, 0.1, 0.1 }")
@@ -379,12 +381,29 @@ class FineTests(unittest.TestCase):
         lua.execute("Baked.fineA = 0 Baked.Cull()")
         self.assertTrue(lua.eval("Baked.tiles[1].tex.shown and not Baked.fine.tiles[1].tex.shown"))
 
+    def test_the_coarser_level_under_the_first_till_it_is_in(self):
+        lua = self.built()
+        self.assertTrue(lua.eval("Baked.coarse.made"))
+        lua.execute("Baked.frame.IsShown = function() return true end")
+        lua.execute("Baked.fineOn, Baked.fineA, Baked.coarseOn, Baked.firstA = true, 0, true, 0 Baked.Cull()")
+        self.assertTrue(lua.eval("Baked.coarse.tiles[1].tex.shown"), "far out: the coarser level not drawn")
+        self.assertIsNone(lua.eval("Baked.tiles[1].tex"), "far out: the first level's tile made under the coarser one")
+        lua.execute("Baked.firstA = 0.5 Baked.Cull()")
+        self.assertTrue(lua.eval("Baked.coarse.tiles[1].tex.shown and Baked.tiles[1].tex.shown"))
+        self.assertEqual(lua.eval("Baked.tiles[1].tex.a"), 0.5)
+        lua.execute("Baked.firstA = 1 Baked.Cull()")
+        self.assertFalse(lua.eval("Baked.coarse.tiles[1].tex.shown"), "the first level all in: the coarser one still drawn")
+        self.assertEqual(lua.eval("Baked.tiles[1].tex.a"), 1)
+        lua.execute("Baked.coarseOn = false Baked.firstA = 0 Baked.Cull()")
+        self.assertTrue(lua.eval("Baked.tiles[1].tex.shown and Baked.tiles[1].tex.a == 1"), "the coarser level off: the first as before")
+
     def test_its_files_held_with_the_first_levels(self):
         lua = self.built()
         lua.execute("S.built = true")
         lua.execute(chunk(STITCH, r"\nfunction S\.BakedFiles\(\)\n.*?\nend\n", "S.BakedFiles"))
         lua.execute("Baked.use = true files = S.BakedFiles()")
-        self.assertEqual([lua.eval("files")[i] for i in range(1, 4)], ["Tex/MapZones/0_0", "Tex/MapZonesFine/0_0", "Tex/MapZonesFine/40_20"])
+        self.assertEqual([lua.eval("files")[i] for i in range(1, 5)],
+                         ["Tex/MapZones/0_0", "Tex/MapZonesCoarse/0_0", "Tex/MapZonesFine/0_0", "Tex/MapZonesFine/40_20"])
 
 
 class WarmHoldTests(unittest.TestCase):

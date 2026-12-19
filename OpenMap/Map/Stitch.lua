@@ -207,6 +207,18 @@ Baked.liveEarly, Baked.warmEarly, Baked.earlyA, Baked.early = 1, false, 1, {}
 -- live layers, which then never come in (their hundreds of textures, each file read the first time a place is
 -- zoomed into: a stall). Keep-warm holds them all (Extras.lua's WorldHold). Only in a language it's baked for
 Baked.fineA = 0
+-- ... and the coarser one (ns.MapZoneArtCoarse, --bake-coarse: 4 px a world unit): far out, under the first level,
+-- which fades in over it from COARSE[1] to COARSE[2] screen px a first-level px (the first level's tiles drawn at a
+-- quarter of their px were hundreds of textures on screen, 198 at /openmap bench's 2.5x; these are a few dozen)
+Baked.COARSE, Baked.firstA = { 0.3, 0.42 }, 1
+if ns.MapZoneArtCoarse then
+	local ca, loc = ns.MapZoneArtCoarse, GetLocale and GetLocale() or "enUS"
+	if Baked.english and ca.english then
+		Baked.coarse = { path = TEX .. "MapZonesCoarse\\", tiles = {}, missing = 0, art = ca }
+	elseif not Baked.english and ca.locales and ca.locales[loc] then
+		Baked.coarse = { path = TEX .. "MapZonesCoarse\\" .. loc .. "\\", tiles = {}, missing = 0, art = ca }
+	end
+end
 if ns.MapZoneArtFine then
 	local fa, loc = ns.MapZoneArtFine, GetLocale and GetLocale() or "enUS"
 	if Baked.english and fa.english then
@@ -260,11 +272,12 @@ local function ApplyDetail()
 	-- (the finer level, where there is one: in place of the live layers, which never come in then)
 	Baked.fineOn = (Baked.use and Baked.fine and Baked.fine.made and not Baked.fine.off and not S.terrainView) and true or false
 	if Baked.fineOn then live, warm, liveE, warmE = 0, false, 0, false end
+	Baked.coarseOn = (Baked.use and Baked.coarse and Baked.coarse.made and not Baked.coarse.off and not S.terrainView) and true or false
 	-- (the tiles held while zones' files are still coming in, however they came to be wanted: a quick
 	-- zoom brings more zones into view after the live layers came on, and they'd show as parchment)
 	Baked.holding = d > 0.001 and (liveE > 0 or warmE) and Baked.use and Baked.busy or false
 	local key = live + (warm and 2 or 0) + (Baked.holding and 4 or 0) + liveE * 8 + (warmE and 16 or 0) + (S.terrainView and 32 or 0)
-		+ (Baked.fineOn and (1 + Baked.fineA) * 64 or 0)
+		+ (Baked.fineOn and (1 + Baked.fineA) * 64 or 0) + (Baked.coarseOn and (1 + Baked.firstA) * 256 or 0)
 	if d == appliedDetail and key == Baked.applied then return end
 	appliedDetail, Baked.applied = d, key
 	-- (the live layers at full under the tiles, from just before the handover: Baked, above. detailLive: any
@@ -2366,6 +2379,10 @@ function S.SetZoom(zoom, scale)
 		-- (the zones whose art is finer than the tiles against the tiles' px; the rest against handPx: Baked.handPx)
 		Baked.liveEarly, Baked.warmEarly = Share(r)
 		Baked.fineA = Baked.liveEarly           -- (the finer level: in as the first is magnified, Baked.fine)
+		do                                      -- (the first level over the coarser one: Baked.coarse)
+			local t = math.max(0, math.min(1, (r - Baked.COARSE[1]) / (Baked.COARSE[2] - Baked.COARSE[1])))
+			Baked.firstA = math.floor(t * t * (3 - 2 * t) * 50 + 0.5) / 50
+		end
 		Baked.live, Baked.warm = Share(r * ns.MapZoneArt.px / Baked.handPx)
 	end
 	ApplyDetail()
@@ -3663,8 +3680,10 @@ function S.BakedFiles()
 	for _, tile in ipairs(Baked.tiles) do
 		if not tile.missing then files[#files + 1] = (tile.dir or Baked.path) .. tile.name end
 	end
-	for _, tile in ipairs(Baked.fine and Baked.fine.made and not Baked.fine.off and Baked.fine.tiles or NONE) do
-		if not tile.missing then files[#files + 1] = tile.dir .. tile.name end
+	for _, level in ipairs({ Baked.coarse or NONE, Baked.fine or NONE }) do
+		for _, tile in ipairs(level.made and not level.off and level.tiles or NONE) do
+			if not tile.missing then files[#files + 1] = tile.dir .. tile.name end
+		end
 	end
 	-- (and the names' images, names.Image's)
 	local art = ns.MapNameArt and GetLocale and ns.MapNameArt[GetLocale()]
@@ -3721,6 +3740,7 @@ function S.ApplyGrade(strength, desat, unexplored)
 		Baked.desat = bd
 		for _, t in ipairs(Baked.tiles) do if t.tex then t.tex:SetDesaturation(bd) end end
 		for _, t in ipairs(Baked.fine and Baked.fine.tiles or NONE) do if t.tex then t.tex:SetDesaturation(bd) end end
+		for _, t in ipairs(Baked.coarse and Baked.coarse.tiles or NONE) do if t.tex then t.tex:SetDesaturation(bd) end end
 	end
 	if root then
 		appliedDetail = nil
@@ -3851,6 +3871,19 @@ function Baked.Build()
 			dir = shared[key] and TEX .. "MapZones\\" or Baked.path,
 			u0 = x / W, v0 = y / H, u1 = (x + size) / W, v1 = (y + size) / H }
 	end
+	-- (the coarser level's, in the same frame under the first's: Baked.coarse)
+	local co = Baked.coarse
+	if co and co.art.tiles and #co.art.tiles > 0 then
+		local csize = co.art.step / co.art.px
+		co.inset = (co.art.size - co.art.step) / 2 / co.art.size
+		for _, key in ipairs(co.art.tiles) do
+			local i, j = math.floor(key / 256), key % 256
+			local x, y = i * csize, j * csize
+			co.tiles[#co.tiles + 1] = { name = i .. "_" .. j, x = x, y = y, size = csize, dir = co.path,
+				u0 = x / W, v0 = y / H, u1 = (x + csize) / W, v1 = (y + csize) / H }
+		end
+		co.made = true
+	end
 	-- (the finer level's tiles, in the same frame over the first's: Baked.fine)
 	local fa, fine = ns.MapZoneArtFine, Baked.fine
 	if fine and fa and fa.tiles and #fa.tiles > 0 then
@@ -3892,12 +3925,12 @@ end
 
 -- the finer level's tiles near the view (S.Cull's box) while it shows (`a`, its alpha), as Baked.Cull's: made the first
 -- time, over the first level's (OVERLAY), each faded toward `a`. Three it can't find: the live layers as before
-function Baked.CullFine(f, box, a)
-	local fine = Baked.fine
+function Baked.CullFine(f, box, a, level, layer)
+	local fine = level or Baked.fine
 	for _, t in ipairs(fine.tiles) do
 		local near = a > 0 and t.u1 > box[1] and t.u0 < box[3] and t.v1 > box[2] and t.v0 < box[4]
 		if near and not t.tex then
-			t.tex = f:CreateTexture(nil, "OVERLAY")
+			t.tex = f:CreateTexture(nil, layer or "OVERLAY")
 			local ok = t.tex:SetTexture(t.dir .. t.name, nil, nil, "TRILINEAR")
 			S.loads = S.loads + 1
 			t.tex:SetTexCoord(fine.inset, 1 - fine.inset, fine.inset, 1 - fine.inset)
@@ -3953,8 +3986,11 @@ function Baked.Cull()
 	local ea = Baked.earlyA or 1                    -- (the early tiles' share of the frame's alpha: ApplyDetail)
 	local fa = Baked.fineOn and Baked.fineA or 0    -- (the finer level's alpha: all of it in, the first's tiles go)
 	if Baked.fine and Baked.fine.made then Baked.CullFine(f, box, fa) end
+	-- (the coarser level under the first, till the first is all in over it: Baked.coarse)
+	local first = Baked.coarseOn and Baked.firstA or 1
+	if Baked.coarse and Baked.coarse.made then Baked.CullFine(f, box, (Baked.coarseOn and first < 1) and 1 or 0, Baked.coarse, "BORDER") end
 	for _, t in ipairs(Baked.tiles) do
-		local near = fa < 1 and (not t.early or ea > 0) and t.u1 > box[1] and t.u0 < box[3] and t.v1 > box[2] and t.v0 < box[4]
+		local near = fa < 1 and first > 0 and (not t.early or ea > 0) and t.u1 > box[1] and t.u0 < box[3] and t.v1 > box[2] and t.v0 < box[4]
 		if near and not t.tex then
 			t.tex = f:CreateTexture(nil, "ARTWORK")
 			local ok = t.tex:SetTexture(t.dir .. t.name, nil, nil, "TRILINEAR")
@@ -3984,9 +4020,10 @@ function Baked.Cull()
 			end
 			t.tex:SetShown(near)
 		end
-		if t.early and t.tex and t.a ~= ea then
-			t.a = ea
-			S.SetAlphaSoft(t.tex, ea)   -- (toward it, if the tile is still fading in: S.FadeIn)
+		local ta = (t.early and ea or 1) * first
+		if t.tex and t.a ~= ta and (t.early or Baked.coarseOn or t.a) then
+			t.a = ta
+			S.SetAlphaSoft(t.tex, ta)   -- (toward it, if the tile is still fading in: S.FadeIn)
 		end
 	end
 end
