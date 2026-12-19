@@ -290,6 +290,20 @@ class Layer(unittest.TestCase):
                          " for i = 8, 0, -1 do local h = 0.05 / (1 + i * 0.19) Look(0.45, 0.45, h, h) end end")
         self.assertEqual(self.lua.eval("calls"), 0, "zooming between the whole zone and 2.5x of it asked Questie again")
 
+    def test_zoomed_far_out_only_the_zones_own_icons(self):
+        self.lua.execute("calls = 0 local f = Questie.API.SetWorldMapViewport"
+                         " Questie.API.SetWorldMapViewport = function(...) calls = calls + 1 return f(...) end")
+        self.lua.execute("GoTo(1)")
+        self.set_up()
+        self.check("On(here) and On(next_)")                # (the whole zone in view: its neighbours' icons too)
+        self.lua.execute("Look(0.45, 0.45, 0.15, 0.15)")    # (zoomed out: 3 zones wide)
+        self.check("On(here)")
+        self.check("not On(next_)", "zoomed far out, the next zone's icons still laid out")
+        self.lua.execute("calls = 0 for i = 1, 20 do Look(0.45 + i * 0.01, 0.45, 0.15 + i * 0.01, 0.15 + i * 0.01) end")
+        self.assertEqual(self.lua.eval("calls"), 0, "panning and zooming far out asked Questie again")
+        self.lua.execute("Look(0.45, 0.45, 0.05, 0.05)")    # (back to the whole zone)
+        self.check("On(here) and On(next_)", "zoomed in again, the next zone's icons not back")
+
     def test_quest_icons_over_openmaps(self):
         self.set_up()
         level = self.lua.eval("levels[#levels]")

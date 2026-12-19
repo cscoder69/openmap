@@ -105,6 +105,21 @@ local function Pins()
 	return total, top, topN
 end
 
+-- Questie's icons: the one pin its shared layer is, and how many of its children show (only counted, never touched)
+local QUESTIE_LAYER = "Questie-WorldMapLayer"
+local function QuestieLayer()
+	local pool = map.pinPools and map.pinPools[QUESTIE_LAYER]
+	if not (pool and pool.EnumerateActive) then return end
+	for pin in pool:EnumerateActive() do return pin end
+end
+local function QuestieIcons()
+	local layer = QuestieLayer()
+	if not layer then return 0 end
+	local n = 0
+	for _, child in ipairs({ layer:GetChildren() }) do if child:IsShown() then n = n + 1 end end
+	return n
+end
+
 local function Line(fmt, ...) out[#out + 1] = fmt:format(...) end
 
 local function Parts(r)
@@ -162,7 +177,7 @@ local function Course()
 	out = {}
 	Info()
 	Line("")
-	Line("zoom | still ms (p90) | pan ms (p90) | zoom ms (p90) | textures drawn | pins (most)")
+	Line("zoom | still ms (p90) | pan ms (p90) | zoom ms (p90) | textures drawn | pins (most) | Questie icons")
 	local worst, worstMs = ZOOMS[1], -1
 	local detail = {}
 	for _, z in ipairs(ZOOMS) do
@@ -177,8 +192,8 @@ local function Course()
 		mod.ShowNow(home[1], home[2], z)
 		Run(0.2)
 		local pins, top, topN = Pins()
-		Line("%gx | %.1f (%.1f) | %.1f (%.1f) | %.1f (%.1f) | %d | %d (%s %d)", z, still.mean, still.p90, pan.mean, pan.p90,
-			zoom.mean, zoom.p90, S.DrawnCount(), pins, tostring(top), topN)
+		Line("%gx | %.1f (%.1f) | %.1f (%.1f) | %.1f (%.1f) | %d | %d (%s %d) | %d", z, still.mean, still.p90, pan.mean, pan.p90,
+			zoom.mean, zoom.p90, S.DrawnCount(), pins, tostring(top), topN, QuestieIcons())
 		detail[#detail + 1] = ("  %gx pan: %s"):format(z, Parts(pan))
 		detail[#detail + 1] = ("  %gx zoom: %s"):format(z, Parts(zoom))
 		if pan.mean > worstMs then worst, worstMs = z, pan.mean end
@@ -197,13 +212,14 @@ local function Course()
 	mod.ShowNow(home[1], home[2], worst)
 	Settle()
 	local parts = S.Parts()
-	local pins = {}
+	local pins, questie = {}, QuestieLayer()
 	for _, pool in pairs(map.pinPools or {}) do
 		if pool.EnumerateActive then
-			for pin in pool:EnumerateActive() do pins[#pins + 1] = pin end
+			for pin in pool:EnumerateActive() do if pin ~= questie then pins[#pins + 1] = pin end end
 		end
 	end
-	parts[#parts + 1] = { "every addon's map pins", pins }
+	if questie then parts[#parts + 1] = { ("Questie's icons (%d)"):format(QuestieIcons()), { questie } } end
+	parts[#parts + 1] = { "every other addon's map pins", pins }
 	-- (everything on the map at once: what's left is the game, and the window round the map)
 	parts[#parts + 1] = { "the whole map canvas", { sc.Child } }
 	local pan = Pan(worst)
