@@ -397,6 +397,37 @@ class FineTests(unittest.TestCase):
         lua.execute("Baked.coarseOn = false Baked.firstA = 0 Baked.Cull()")
         self.assertTrue(lua.eval("Baked.tiles[1].tex.shown and Baked.tiles[1].tex.a == 1"), "the coarser level off: the first as before")
 
+    def test_the_baked_gap_paper_in_place_of_the_live_far_out(self):
+        lua = self.built()
+        lua.execute("""
+            contRoot = { CreateTexture = function() return CreateFrame().CreateTexture() end }
+            live = CreateFrame().CreateTexture()
+            culled = { { live, 0, 0, 0.05, 0.05, gap = true }, { CreateFrame().CreateTexture(), 0, 0, 0.05, 0.05 } }
+            C_Timer = { After = function(_, fn) fn() end }
+            Baked.paper = { tiles = {}, art = { px = 4, size = 512, step = 510, tiles = { 0 * 256 + 0, 7 * 256 + 5 } } }
+            Baked.Build()
+        """)
+        for name, pat in (("Baked.GapLive", r"\nfunction Baked\.GapLive\(\)\n.*?\nend\n"),
+                          ("Baked.CullPaper", r"\nfunction Baked\.CullPaper\(\)\n.*?\nend\n")):
+            lua.execute(chunk(STITCH, pat, name))
+        self.assertTrue(lua.eval("Baked.paper.made"))
+        lua.execute("Baked.paperOn, Baked.paperA = true, 0.4 Baked.GapLive() Baked.CullPaper()")
+        self.assertEqual(lua.eval("Baked.paper.tiles[1].tex[2].file"), "Tex/MapGapPaper\\0_0_2")
+        self.assertTrue(lua.eval("Baked.paper.tiles[1].tex[1].shown and Baked.paper.tiles[1].tex[1].a == 0.4"))
+        self.assertIsNone(lua.eval("Baked.paper.tiles[2].tex"), "a tile far off the view made")
+        self.assertFalse(lua.eval("live.shown or live.placed"), "the live gap paper still drawn under the baked")
+        self.assertIsNone(lua.eval("culled[2].here"), "a culled region not the gap paper's touched")
+        lua.execute("Baked.paperA = 0.7 Baked.CullPaper()")
+        self.assertEqual(lua.eval("Baked.paper.tiles[1].tex[2].a"), 0.7)
+        lua.execute("Baked.paperOn = false Baked.GapLive() Baked.CullPaper()")
+        self.assertTrue(lua.eval("live.shown and live.here == nil and culled[1].here"), "the live gap paper not back")
+        self.assertFalse(lua.eval("Baked.paper.tiles[1].tex[1].shown or Baked.paper.tiles[1].tex[1].placed"))
+        # a file the game can't find: the live paper again, for good
+        lua.execute("""Baked.paper = { tiles = {}, art = Baked.paper.art } Baked.Build()
+            contRoot.CreateTexture = function() local t = CreateFrame().CreateTexture() t.SetTexture = function() return false end return t end
+            Baked.paperOn = true Baked.GapLive() Baked.CullPaper()""")
+        self.assertTrue(lua.eval("Baked.paper.off and not Baked.paperOn and live.shown"))
+
     def test_its_files_held_with_the_first_levels(self):
         lua = self.built()
         lua.execute("S.built = true")

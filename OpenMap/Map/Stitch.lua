@@ -219,6 +219,10 @@ if ns.MapZoneArtCoarse then
 		Baked.coarse = { path = TEX .. "MapZonesCoarse\\" .. loc .. "\\", tiles = {}, missing = 0, art = ca }
 	end
 end
+-- ... and the gap paper (ns.MapGapPaper, render.py --bake-paper: MapGapPaper\, a file for each of its two layers, no
+-- lettering): while the coarser level is most of what shows, a few of these on contRoot in place of the live gap
+-- paper, two masked textures for every gap tile near the view (most of contRoot's, 400 drawn at /openmap bench's 2.5x)
+if ns.MapGapPaper and ns.MapGapPaper.tiles then Baked.paper = { tiles = {}, art = ns.MapGapPaper } end
 if ns.MapZoneArtFine then
 	local fa, loc = ns.MapZoneArtFine, GetLocale and GetLocale() or "enUS"
 	if Baked.english and fa.english then
@@ -298,6 +302,16 @@ local function ApplyDetail()
 	overlayRoot:SetShown(on)
 	tilesRoot:SetAlpha(Live.zones and (on and 1 or 0) or dl)   -- (each zone's own, above, where they come in by continent)
 	for _, tex in ipairs(gapFill) do tex:SetAlpha(S.terrainView and 0 or d) end
+	do                                          -- (the baked gap paper in place of the live, far out: Baked.paper)
+		local P = Baked.paper
+		local pOn = (P and P.made and not P.off and Baked.coarseOn and Baked.firstA < 0.5) and true or false
+		Baked.paperA = S.terrainView and 0 or d
+		if pOn ~= Baked.paperOn then
+			Baked.paperOn = pOn
+			Baked.GapLive()
+		end
+		Baked.CullPaper()
+	end
 	overlayRoot:SetAlpha(Live.zones and (on and 1 or 0) or dl)
 	-- the interiors (a second copy of every zone's overlays) only with the zones proper:
 	-- under the faint hint from further out they'd hardly show, over both continents at once
@@ -774,7 +788,7 @@ local function PlaceLand(mapID)
 					tex:AddMaskTexture(land)
 					tex:AddMaskTexture(mask)
 					gapFill[#gapFill + 1] = tex
-					culled[#culled + 1] = { tex, x / W, y / H, (x + size) / W, (y + size) / H }
+					culled[#culled + 1] = { tex, x / W, y / H, (x + size) / W, (y + size) / H, gap = true }
 				end
 			end
 		end
@@ -3685,6 +3699,10 @@ function S.BakedFiles()
 			if not tile.missing then files[#files + 1] = tile.dir .. tile.name end
 		end
 	end
+	for _, t in ipairs(Baked.paper and Baked.paper.made and Baked.paper.tiles or NONE) do
+		files[#files + 1] = TEX .. "MapGapPaper\\" .. t.name .. "_1"
+		files[#files + 1] = TEX .. "MapGapPaper\\" .. t.name .. "_2"
+	end
 	-- (and the names' images, names.Image's)
 	local art = ns.MapNameArt and GetLocale and ns.MapNameArt[GetLocale()]
 	for i in pairs(art or NONE) do files[#files + 1] = TEX .. "MapNames\\" .. GetLocale() .. "\\" .. i end
@@ -3782,7 +3800,7 @@ function S.Cull(u0, v0, u1, v1)
 		end
 	end
 	for _, c in ipairs(culled) do
-		local here = c[4] > u0 and c[2] < u1 and c[5] > v0 and c[3] < v1
+		local here = c[4] > u0 and c[2] < u1 and c[5] > v0 and c[3] < v1 and not (c.gap and Baked.paperOn)
 		if c.here ~= here then
 			c.here = here
 			local r = c[1]
@@ -3798,6 +3816,7 @@ function S.Cull(u0, v0, u1, v1)
 			if here and r.omFile and (not c.layer or c.layer:IsShown()) then S.QueueLoad(r) end
 		end
 	end
+	Baked.CullPaper()
 	Baked.Cull()
 	-- the names: each letter is many font strings (its halo), all moved on every frame of a pan
 	for _, n in ipairs(names) do
@@ -3824,6 +3843,75 @@ function S.Cull(u0, v0, u1, v1)
 		end
 	end
 	cullBox.done = true
+end
+
+-- the live gap paper near the view, but none while the baked one is drawn in its place (Baked.paperOn): S.Cull's,
+-- for those alone, when that changes (a zoom, not a pan: S.Cull may not run in full then)
+function Baked.GapLive()
+	local box = cullBox
+	if not box then return end
+	for _, c in ipairs(culled) do
+		if c.gap then
+			local here = not Baked.paperOn and c[4] > box[1] and c[2] < box[3] and c[5] > box[2] and c[3] < box[4]
+			if c.here ~= here then
+				c.here = here
+				local r = c[1]
+				if here then
+					if not r:GetPoint() then PlaceRecord(r.omRec) end
+				else
+					r:ClearAllPoints()
+				end
+				r:SetShown(here)
+			end
+		end
+	end
+end
+
+-- the baked gap paper's tiles near the view while it's on (Baked.paper): made the first time, a texture a layer on
+-- contRoot at the live layers' sublevels, at the zone detail as they are. One the game can't find: the live paper
+function Baked.CullPaper()
+	local P, box = Baked.paper, cullBox
+	if not (P and P.made and box) then return end
+	local a = Baked.paperA or 0
+	local on = Baked.paperOn and a > 0
+	for _, t in ipairs(P.tiles) do
+		local near = on and t.u1 > box[1] and t.u0 < box[3] and t.v1 > box[2] and t.v0 < box[4]
+		if near and not t.tex then
+			t.tex = {}
+			for n = 1, 2 do
+				local tex = contRoot:CreateTexture(nil, "ARTWORK", nil, 2 + n)
+				local ok = tex:SetTexture(TEX .. "MapGapPaper\\" .. t.name .. "_" .. n, nil, nil, "TRILINEAR")
+				S.loads = S.loads + 1
+				tex:SetTexCoord(P.inset, 1 - P.inset, P.inset, 1 - P.inset)
+				Record(tex, t.x, t.y, t.size, t.size)
+				tex:SetAlpha(a)
+				t.tex[n] = tex
+				if ok == false and not P.off then
+					P.off = true
+					C_Timer.After(0, function() Baked.paperOn = false Baked.GapLive() Baked.CullPaper() end)
+				end
+			end
+			t.shown, t.a = true, a
+		end
+		if t.tex then
+			near = near and not P.off
+			if t.shown ~= near then
+				t.shown = near
+				for _, tex in ipairs(t.tex) do
+					if near then
+						if not tex:GetPoint() then PlaceRecord(tex.omRec) end
+					else
+						tex:ClearAllPoints()
+					end
+					tex:SetShown(near)
+				end
+			end
+			if near and t.a ~= a then
+				t.a = a
+				for _, tex in ipairs(t.tex) do tex:SetAlpha(a) end
+			end
+		end
+	end
 end
 
 -- the culled backdrop tiles near the view, once their layer shows (the continents' art as it comes in)
@@ -3854,7 +3942,7 @@ function Baked.Build()
 	if not art or not root then return end
 	-- (LOCAL A/B TEST SWITCH, /openmap ab: the official hand-over, English only. Not for upstream)
 	local wm_ = ns.GetModule and ns:GetModule("worldmap")
-	if wm_ and wm_.db and wm_.db.abOfficial then Baked.handPx = Baked.english and art.handPx or art.px Baked.fine, Baked.coarse = nil, nil end
+	if wm_ and wm_.db and wm_.db.abOfficial then Baked.handPx = Baked.english and art.handPx or art.px Baked.fine, Baked.coarse, Baked.paper = nil, nil, nil end
 	local f = S.NewFrame("Frame", root)
 	f:SetAllPoints(root)
 	f:SetFrameLevel(coreRoot:GetFrameLevel())   -- (in place of the live layers, under the blur and the cities)
@@ -3883,6 +3971,19 @@ function Baked.Build()
 				u0 = x / W, v0 = y / H, u1 = (x + csize) / W, v1 = (y + csize) / H }
 		end
 		co.made = true
+	end
+	-- (the gap paper's, on contRoot: Baked.paper)
+	local P = Baked.paper
+	if P and #P.art.tiles > 0 then
+		local psize = P.art.step / P.art.px
+		P.inset = (P.art.size - P.art.step) / 2 / P.art.size
+		for _, key in ipairs(P.art.tiles) do
+			local i, j = math.floor(key / 256), key % 256
+			local x, y = i * psize, j * psize
+			P.tiles[#P.tiles + 1] = { name = i .. "_" .. j, x = x, y = y, size = psize,
+				u0 = x / W, v0 = y / H, u1 = (x + psize) / W, v1 = (y + psize) / H }
+		end
+		P.made = true
 	end
 	-- (the finer level's tiles, in the same frame over the first's: Baked.fine)
 	local fa, fine = ns.MapZoneArtFine, Baked.fine
