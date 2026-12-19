@@ -1128,8 +1128,9 @@ end
 
 -- ...and the whole world's baked tiles (S.BakedFiles: a few hundred, about 70 MB as the card holds them), read
 -- once, a few a frame out of combat, and held for the session, the map open or not: what's drawn from far out
--- to the middle zooms is then never read again, wherever the map opens or pans to. On its own frame (warmFrame
--- is hidden once the held view is let go). One table: the file has many locals
+-- to the middle zooms is then never read again, wherever the map opens or pans to. On its own frame, hidden: a
+-- texture holds its file while it has it, drawn or not (the files go when it's given none), and a thousand drawn
+-- on a pixel, as WarmSlot's are, cost a few ms every frame of the game, the map open or not. One table: the file has many locals
 -- LOCAL A/B TEST SWITCH (/openmap ab; not for upstream): this branch's changes off (Questie's box as before, no
 -- whole-world hold, the official hand-over of the baked tiles), for /openmap bench in one session with /reload only
 function mod:ToggleAB()
@@ -1149,6 +1150,7 @@ WorldHold.feed:SetScript("OnUpdate", function(self)
 			WorldHold.frame:SetFrameStrata("BACKGROUND")
 			WorldHold.frame:SetSize(1, 1)
 			WorldHold.frame:SetPoint("BOTTOMLEFT", 0, 0)
+			WorldHold.frame:Hide()
 		end
 		for _ = 1, WorldHold.STEP do
 			local i = WorldHold.at
@@ -1157,16 +1159,12 @@ WorldHold.feed:SetScript("OnUpdate", function(self)
 			if not t then
 				t = WorldHold.frame:CreateTexture(nil, "BACKGROUND")
 				t:SetAllPoints(WorldHold.frame)
-				t:SetAlpha(0.01)
-				t:SetBlendMode("ADD")             -- (added as black: nothing shows, WarmSlot's)
-				t:SetVertexColor(0, 0, 0)
 				WorldHold.tex[i] = t
 			end
 			t:SetTexture(files[i])
 			t:Show()
 			WorldHold.at, WorldHold.n = i + 1, math.max(WorldHold.n, i)
 		end
-		WorldHold.frame:Show()
 	end)
 	if WorldHold.at > #files then WorldHold.files = nil self:Hide() end
 end)
