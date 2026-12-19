@@ -72,12 +72,13 @@ local function Time(sec, each)
 	local list, parts = frames, S.bench
 	frames, S.bench = nil, nil
 	local n, sum = #list, 0
-	if n == 0 then return { mean = 0, p90 = 0, parts = {} } end
+	if n == 0 then return { mean = 0, p90 = 0, worst = 0, parts = {} } end
 	for _, ms in ipairs(list) do sum = sum + ms end
 	table.sort(list)
 	local per = {}
 	for name, ms in pairs(parts) do per[name] = ms / n end
-	return { mean = sum / n, p90 = list[math.max(1, math.floor(n * 0.9 + 0.5))], parts = per }
+	-- (worst: the longest frame, a stall the mean and p90 hide: a file read the first time a place is zoomed into)
+	return { mean = sum / n, p90 = list[math.max(1, math.floor(n * 0.9 + 0.5))], worst = list[n], parts = per }
 end
 
 -- still until the zone art in view has loaded (and a moment more)
@@ -121,6 +122,42 @@ local function QuestieIcons()
 end
 
 local function Line(fmt, ...) out[#out + 1] = fmt:format(...) end
+
+-- under each part's frames: the regions anchored (every one the game lays out again on each frame of a pan or
+-- zoom, shown or not), those drawn, and the font strings among them (the names: a string a letter's halo and all).
+-- No timing, so none of the timings' noise: what a part costs moving grows with these
+local MANY = 4000               -- (a frame with more regions isn't read: { f:GetRegions() } that long overflows the stack)
+local function Census(frames)
+	local c = { anchored = 0, drawn = 0, text = 0, frames = 0 }
+	local function Walk(f)
+		if f.GetNumPoints and f:GetNumPoints() > 0 then c.frames = c.frames + 1 end
+		if f.GetNumRegions and f:GetNumRegions() <= MANY then
+			for _, r in ipairs({ f:GetRegions() }) do
+				if r:GetNumPoints() > 0 then
+					c.anchored = c.anchored + 1
+					if r:IsVisible() and (r:GetAlpha() or 0) > 0 then
+						c.drawn = c.drawn + 1
+						if r:GetObjectType() == "FontString" then c.text = c.text + 1 end
+					end
+				end
+			end
+		end
+		if f.GetNumChildren and f:GetNumChildren() <= MANY then
+			for _, k in ipairs({ f:GetChildren() }) do Walk(k) end
+		end
+	end
+	for _, f in ipairs(frames) do
+		if f.GetObjectType and f:GetObjectType() == "Texture" or (f.GetObjectType and f:GetObjectType() == "FontString") then
+			if f:GetNumPoints() > 0 then
+				c.anchored = c.anchored + 1
+				if f:IsVisible() and (f:GetAlpha() or 0) > 0 then c.drawn = c.drawn + 1 end
+			end
+		else
+			Walk(f)
+		end
+	end
+	return c
+end
 
 local function Parts(r)
 	local names = {}
@@ -177,7 +214,7 @@ local function Course()
 	out = {}
 	Info()
 	Line("")
-	Line("zoom | still ms (p90) | pan ms (p90) | zoom ms (p90) | textures drawn | pins (most) | Questie icons")
+	Line("zoom | still ms (p90) | pan ms (p90, worst) | zoom ms (p90, worst) | textures drawn | pins (most) | Questie icons | canvas regions anchored / drawn / text")
 	local worst, worstMs = ZOOMS[1], -1
 	local detail = {}
 	for _, z in ipairs(ZOOMS) do
@@ -192,8 +229,10 @@ local function Course()
 		mod.ShowNow(home[1], home[2], z)
 		Run(0.2)
 		local pins, top, topN = Pins()
-		Line("%gx | %.1f (%.1f) | %.1f (%.1f) | %.1f (%.1f) | %d | %d (%s %d) | %d", z, still.mean, still.p90, pan.mean, pan.p90,
-			zoom.mean, zoom.p90, S.DrawnCount(), pins, tostring(top), topN, QuestieIcons())
+		local c = Census({ sc.Child })
+		Line("%gx | %.1f (%.1f) | %.1f (%.1f, %.0f) | %.1f (%.1f, %.0f) | %d | %d (%s %d) | %d | %d / %d / %d", z, still.mean, still.p90,
+			pan.mean, pan.p90, pan.worst, zoom.mean, zoom.p90, zoom.worst, S.DrawnCount(), pins, tostring(top), topN, QuestieIcons(),
+			c.anchored, c.drawn, c.text)
 		detail[#detail + 1] = ("  %gx pan: %s"):format(z, Parts(pan))
 		detail[#detail + 1] = ("  %gx zoom: %s"):format(z, Parts(zoom))
 		if pan.mean > worstMs then worst, worstMs = z, pan.mean end
@@ -208,7 +247,6 @@ local function Course()
 	worst = home.at or worst
 	Line("")
 	Line("at %gx, what each part costs (all on minus that part off, ms a frame; the pairs' spread):", worst)
-	Line("part (regions off) | still | pan | zoom")
 	mod.ShowNow(home[1], home[2], worst)
 	Settle()
 	local parts = S.Parts()
@@ -222,6 +260,12 @@ local function Course()
 	parts[#parts + 1] = { "every other addon's map pins", pins }
 	-- (everything on the map at once: what's left is the game, and the window round the map)
 	parts[#parts + 1] = { "the whole map canvas", { sc.Child } }
+	Line("(regions under each part: anchored, laid out on every frame of a pan or zoom / drawn / of those, text; frames anchored)")
+	for _, part in ipairs(parts) do
+		local c = Census(part[2])
+		Line("  %s: %d / %d / %d; %d frames", part[1], c.anchored, c.drawn, c.text, c.frames)
+	end
+	Line("part (regions off) | still | pan | zoom")
 	local pan = Pan(worst)
 	-- one window on and one off, still or panning: what turning it off saved
 	-- zooming: in and out a little way, over and over (a glide each way)
