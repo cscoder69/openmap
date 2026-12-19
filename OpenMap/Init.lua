@@ -51,6 +51,7 @@ local function Slash(msg)
 	local run = {
 		status = "Diag", paint = "TogglePaint", notes = "TogglePaint", debug = "ToggleDebugOverlay",
 		bench = "Bench", pins = "TogglePins", news = "ToggleNews", entrance = "Entrance", draw = "ToggleSketch", dungeons = "DungeonDiag", bosses = "ToggleBossPlacer", forgetflights = "ForgetFlights",
+		ab = "ToggleAB",   -- (LOCAL A/B test switch, Extras.lua)
 		welcome = "ShowWelcome", highlights = "Highlights", warm = "ToggleWarm",
 		follow = "ToggleFollow",   -- (Follow mode on or off: WorldMap.lua)
 		reset = "ResetWindow",   -- (reset: the windowed map's size and place, for one off the screen)

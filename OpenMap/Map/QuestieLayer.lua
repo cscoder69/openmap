@@ -127,7 +127,7 @@ local function Sync()
 	local x0, y0, x1, y1 = ViewBox(id, 1)
 	if host == id and box and (not x0 or (x0 >= box[1] and y0 >= box[2] and x1 <= box[3] and y1 <= box[4])) then
 		-- (zoomed in since: a smaller box once the view holds still, settle.Shrink)
-		if x0 and box[3] - box[1] > (x1 - x0) * VIEW_BOX * REBOX and not settle.waiting then
+		if x0 and not mod.db.abOfficial and box[3] - box[1] > (x1 - x0) * VIEW_BOX * REBOX and not settle.waiting then
 			settle.waiting = true
 			C_Timer.After(SETTLE, settle.Shrink)
 		end
@@ -139,7 +139,7 @@ local function Sync()
 	-- (the map and half its width round it, or the view and half again round it, whichever is more; then no more
 	-- than VIEW_BOX views: the same box as before zoomed out, the view and some room to pan zoomed in)
 	x0, y0, x1, y1 = ViewBox(id, VIEW_BOX)
-	if x0 then b = { math.max(b[1], x0), math.max(b[2], y0), math.min(b[3], x1), math.min(b[4], y1) } end
+	if x0 and not mod.db.abOfficial then b = { math.max(b[1], x0), math.max(b[2], y0), math.min(b[3], x1), math.min(b[4], y1) } end
 	if Ask(api.SetWorldMapViewport, id, b[1], b[2], b[3], b[4]) then host, box = id, b end
 end
 mod.SyncQuestieLayer = Sync

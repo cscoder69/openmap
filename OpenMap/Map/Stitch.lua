@@ -3779,6 +3779,9 @@ end
 function Baked.Build()
 	local art = ns.MapZoneArt
 	if not art or not root then return end
+	-- (LOCAL A/B TEST SWITCH, /openmap ab: the official hand-over, English only. Not for upstream)
+	local wm_ = ns.GetModule and ns:GetModule("worldmap")
+	if wm_ and wm_.db and wm_.db.abOfficial then Baked.handPx = Baked.english and art.handPx or art.px end
 	local f = S.NewFrame("Frame", root)
 	f:SetAllPoints(root)
 	f:SetFrameLevel(coreRoot:GetFrameLevel())   -- (in place of the live layers, under the blur and the cities)

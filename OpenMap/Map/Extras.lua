@@ -1130,6 +1130,13 @@ end
 -- once, a few a frame out of combat, and held for the session, the map open or not: what's drawn from far out
 -- to the middle zooms is then never read again, wherever the map opens or pans to. On its own frame (warmFrame
 -- is hidden once the held view is let go). One table: the file has many locals
+-- LOCAL A/B TEST SWITCH (/openmap ab; not for upstream): this branch's changes off (Questie's box as before, no
+-- whole-world hold, the official hand-over of the baked tiles), for /openmap bench in one session with /reload only
+function mod:ToggleAB()
+	mod.db.abOfficial = not mod.db.abOfficial or nil
+	ns:Print(("A/B: %s. /reload to apply, then /openmap bench."):format(mod.db.abOfficial and "OFFICIAL behaviour" or "NEW behaviour"))
+end
+
 local WorldHold = { STEP = 6, tex = {}, n = 0, at = 1 }
 WorldHold.feed = CreateFrame("Frame")
 WorldHold.feed:Hide()
@@ -1165,7 +1172,7 @@ WorldHold.feed:SetScript("OnUpdate", function(self)
 end)
 function mod.HoldWorld(on)
 	local S = ns.MapStitch
-	if not on or mod.db.keepWarm == false then
+	if not on or mod.db.keepWarm == false or mod.db.abOfficial then   -- (abOfficial: the local A/B switch below)
 		WorldHold.feed:Hide()
 		for i = 1, WorldHold.n do WorldHold.tex[i]:SetTexture(nil) WorldHold.tex[i]:Hide() end
 		WorldHold.n, WorldHold.at, WorldHold.files = 0, 1, nil
