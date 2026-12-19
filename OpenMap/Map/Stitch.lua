@@ -3606,6 +3606,17 @@ function S.WarmFiles(mapID, most)
 	return files
 end
 
+-- every baked tile's file (the whole world's, a few hundred 512 px DXT ones, MapZones): for keep-warm's whole
+-- world (Extras.lua's WorldHold), which holds them all for the session, so no opening or pan waits for one
+function S.BakedFiles()
+	local files = {}
+	if not S.built or not (Baked.frame and Baked.use) then return files end
+	for _, tile in ipairs(Baked.tiles) do
+		if not tile.missing then files[#files + 1] = (tile.dir or Baked.path) .. tile.name end
+	end
+	return files
+end
+
 -- a zone texture's colour: some colour taken out. (The texture's own alpha is its load fade-in;
 -- unexplored areas are darkened by the shades over them, Shade.Show)
 GradeEntry = function(g, desat)

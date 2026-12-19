@@ -4,6 +4,10 @@
 
 ### Improved
 
+- **The whole world's map is read once and kept** (with "Keep the map's art warm", on by default): its few hundred
+  ready-made tiles, about 70 MB, are read a few a frame after you log in, never in a fight, and held for the session.
+  Opening the map anywhere, or panning far from where it opened, no longer waits for them. `/openmap warm` turns it
+  off with the rest of keep-warm.
 - **Smoother panning and zooming in with Questie's icons**: zoomed in, only Questie's icons round what you see are laid
   out, not the whole zone's and its neighbours'. Every one of them was laid out again on every frame of a pan or a
   zoom, off the screen or not. Zoomed out, the same icons show as before.

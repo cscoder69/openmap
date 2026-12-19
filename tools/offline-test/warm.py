@@ -174,6 +174,77 @@ class WarmReleaseTimerTests(unittest.TestCase):
         self.assertFalse(self.lua.eval("warmRelease.shown"))
 
 
+class WorldHoldTests(unittest.TestCase):
+    """the whole world's baked tiles (Stitch.lua's S.BakedFiles, Extras.lua's WorldHold): all read, a few a
+    frame, none in a fight, held with the map open or closed, let go only as keep-warm is turned off"""
+    def setUp(self):
+        self.lua = LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute("""
+            S = { built = true }
+            Baked = { frame = {}, use = true, path = "Tiles/", tiles = {} }
+            for i = 1, 20 do Baked.tiles[i] = { name = "t" .. i } end
+            Baked.tiles[3].missing = true
+            Baked.tiles[4].dir = "English/"
+            fight = false
+            function InCombatLockdown() return fight end
+            local function Region()
+                local r = { shown = false }
+                function r:Show() self.shown = true end
+                function r:Hide() self.shown = false end
+                function r:SetTexture(f) self.file = f end
+                function r:SetAllPoints() end function r:SetAlpha() end function r:SetBlendMode() end
+                function r:SetVertexColor() end function r:SetFrameStrata() end function r:SetSize() end
+                function r:SetPoint() end
+                function r:SetScript(_, fn) self.update = fn end
+                function r:CreateTexture() return Region() end
+                return r
+            end
+            function CreateFrame() return Region() end
+            mod = { db = { keepWarm = true }, TimeAfter = function(_, fn) fn() end }
+            ns = { MapStitch = S }
+            function S.IsBuilt() return S.built end
+        """)
+        self.lua.execute(chunk(STITCH, r"\nfunction S\.BakedFiles\(\)\n.*?\nend\n", "S.BakedFiles"))
+        self.lua.execute(chunk(EXTRAS, r"\nlocal WorldHold = .*?\nfunction mod\.HoldWorld\(on\)\n.*?\nend\n", "WorldHold")
+                         .replace("local WorldHold", "WorldHold", 1))
+        self.lua.execute("function Tick(n) for _ = 1, n or 1 do if WorldHold.feed.shown then WorldHold.feed.update(WorldHold.feed) end end end")
+
+    def held(self):
+        return self.lua.eval("(function() local t = {} for i = 1, WorldHold.n do local x = WorldHold.tex[i]"
+                             " if x.shown and x.file then t[#t + 1] = x.file end end return table.concat(t, ' ') end)()").split()
+
+    def test_every_tile_read_a_few_a_frame_and_held(self):
+        self.lua.execute("mod.HoldWorld(true) Tick()")
+        self.assertEqual(len(self.held()), 6)               # (STEP a frame)
+        self.lua.execute("Tick(10)")
+        files = self.held()
+        self.assertEqual(len(files), 19)                     # (the missing one left out)
+        self.assertIn("English/t4", files)
+        self.assertIn("Tiles/t20", files)
+        self.assertNotIn("Tiles/t3", files)
+        self.assertFalse(self.lua.eval("WorldHold.feed.shown"))
+        self.lua.execute("mod.HoldWorld(true) Tick(5)")      # (asked again: read once a session)
+        self.assertEqual(len(self.held()), 19)
+
+    def test_none_in_a_fight_then_on(self):
+        self.lua.execute("mod.HoldWorld(true) Tick() fight = true Tick(5)")
+        self.assertEqual(len(self.held()), 6)
+        self.lua.execute("fight = false mod.HoldWorld(true) Tick(5)")
+        self.assertEqual(len(self.held()), 19)
+
+    def test_keep_warm_off_lets_go(self):
+        self.lua.execute("mod.HoldWorld(true) Tick(10) mod.HoldWorld(false)")
+        self.assertEqual(self.held(), [])
+        self.lua.execute("mod.HoldWorld(true) Tick(10)")
+        self.assertEqual(len(self.held()), 19)
+
+    def test_nothing_before_the_build_or_without_baked_tiles(self):
+        self.lua.execute("S.built = false mod.HoldWorld(true) Tick(10)")
+        self.assertEqual(self.held(), [])
+        self.lua.execute("S.built = true Baked.use = false mod.HoldWorld(true) Tick(10)")
+        self.assertEqual(self.held(), [])
+
+
 class BakedBuildTests(unittest.TestCase):
     """Baked.Build: a language's tiles from its own set, but those it shares with English (ns.MapZoneArt.shared)
     from the English one (paths with / here: the game's are \\)"""

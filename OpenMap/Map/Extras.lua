@@ -1051,6 +1051,7 @@ Around.feed:SetScript("OnUpdate", function(self)
 end)
 function mod.WarmAround()
 	if mod.db.keepWarm == false or not ns.MapStitch.IsBuilt() or not ns.MapStitch.WarmFiles then return end
+	if mod.HoldWorld and not InCombatLockdown() then mod.HoldWorld(true) end   -- (the whole world's tiles: below)
 	if map:IsShown() then return end              -- (open: its own textures hold the files)
 	if InCombatLockdown() then                    -- (after the fight: a few ms a frame aren't wanted in it)
 		C_Timer.After(3, mod.WarmAround)
@@ -1121,7 +1122,61 @@ function mod:ToggleWarm()
 		mod.WarmAround()
 	end
 	if mod.HoldDungeonHere then mod.HoldDungeonHere() end   -- (the dungeon you're in: Dungeons.lua)
+	if mod.HoldWorld then mod.HoldWorld(mod.db.keepWarm) end
 	ns:Print(("Keep the map's art warm: %s"):format(mod.db.keepWarm and "on" or "off"))
+end
+
+-- ...and the whole world's baked tiles (S.BakedFiles: a few hundred, about 70 MB as the card holds them), read
+-- once, a few a frame out of combat, and held for the session, the map open or not: what's drawn from far out
+-- to the middle zooms is then never read again, wherever the map opens or pans to. On its own frame (warmFrame
+-- is hidden once the held view is let go). One table: the file has many locals
+local WorldHold = { STEP = 6, tex = {}, n = 0, at = 1 }
+WorldHold.feed = CreateFrame("Frame")
+WorldHold.feed:Hide()
+WorldHold.feed:SetScript("OnUpdate", function(self)
+	local files = WorldHold.files
+	if InCombatLockdown() or not files then self:Hide() return end   -- (a fight: again after it, WarmAround)
+	mod.TimeAfter("whole world's tiles read (a frame's worth)", function()
+		if not WorldHold.frame then
+			WorldHold.frame = CreateFrame("Frame")
+			WorldHold.frame:SetFrameStrata("BACKGROUND")
+			WorldHold.frame:SetSize(1, 1)
+			WorldHold.frame:SetPoint("BOTTOMLEFT", 0, 0)
+		end
+		for _ = 1, WorldHold.STEP do
+			local i = WorldHold.at
+			if i > #files then break end
+			local t = WorldHold.tex[i]
+			if not t then
+				t = WorldHold.frame:CreateTexture(nil, "BACKGROUND")
+				t:SetAllPoints(WorldHold.frame)
+				t:SetAlpha(0.01)
+				t:SetBlendMode("ADD")             -- (added as black: nothing shows, WarmSlot's)
+				t:SetVertexColor(0, 0, 0)
+				WorldHold.tex[i] = t
+			end
+			t:SetTexture(files[i])
+			t:Show()
+			WorldHold.at, WorldHold.n = i + 1, math.max(WorldHold.n, i)
+		end
+		WorldHold.frame:Show()
+	end)
+	if WorldHold.at > #files then WorldHold.files = nil self:Hide() end
+end)
+function mod.HoldWorld(on)
+	local S = ns.MapStitch
+	if not on or mod.db.keepWarm == false then
+		WorldHold.feed:Hide()
+		for i = 1, WorldHold.n do WorldHold.tex[i]:SetTexture(nil) WorldHold.tex[i]:Hide() end
+		WorldHold.n, WorldHold.at, WorldHold.files = 0, 1, nil
+		return
+	end
+	if WorldHold.files then WorldHold.feed:Show() return end   -- (under way: on again after a fight)
+	if WorldHold.n > 0 or not (S.IsBuilt() and S.BakedFiles) then return end
+	local files = S.BakedFiles()
+	if #files == 0 then return end
+	WorldHold.files, WorldHold.at = files, 1
+	WorldHold.feed:Show()
 end
 
 --------------------------------------------------------------------------------
