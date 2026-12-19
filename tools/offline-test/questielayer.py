@@ -276,6 +276,14 @@ class Layer(unittest.TestCase):
         self.assertGreater(self.lua.eval("calls"), 2, "zoomed in 70x on the box of the whole zone")
         self.assertLess(self.lua.eval("calls"), 12)
 
+    def test_zooming_to_and_fro_near_the_zone_asks_nothing(self):
+        self.lua.execute("calls = 0 local f = Questie.API.SetWorldMapViewport"
+                         " Questie.API.SetWorldMapViewport = function(...) calls = calls + 1 return f(...) end")
+        self.set_up()
+        self.lua.execute("calls = 0 for k = 1, 5 do for i = 0, 8 do local h = 0.05 / (1 + i * 0.19) Look(0.45, 0.45, h, h) end"
+                         " for i = 8, 0, -1 do local h = 0.05 / (1 + i * 0.19) Look(0.45, 0.45, h, h) end end")
+        self.assertEqual(self.lua.eval("calls"), 0, "zooming between the whole zone and 2.5x of it asked Questie again")
+
     def test_quest_icons_over_openmaps(self):
         self.set_up()
         level = self.lua.eval("levels[#levels]")
