@@ -127,36 +127,34 @@ local function Line(fmt, ...) out[#out + 1] = fmt:format(...) end
 -- zoom, shown or not), those drawn, and the font strings among them (the names: a string a letter's halo and all).
 -- No timing, so none of the timings' noise: what a part costs moving grows with these
 local MANY = 4000               -- (a frame with more regions isn't read: { f:GetRegions() } that long overflows the stack)
+local function Count(c, r)
+	if not (r.GetNumPoints and r:GetNumPoints() > 0) then return end
+	c.anchored = c.anchored + 1
+	-- (the masks have no alpha of their own: anchored, never counted drawn)
+	if r.IsVisible and r.GetAlpha and r:IsVisible() and (r:GetAlpha() or 0) > 0 then
+		c.drawn = c.drawn + 1
+		if r:GetObjectType() == "FontString" then c.text = c.text + 1 end
+	end
+end
 local function Census(frames)
 	local c = { anchored = 0, drawn = 0, text = 0, frames = 0 }
 	local function Walk(f)
 		if f.GetNumPoints and f:GetNumPoints() > 0 then c.frames = c.frames + 1 end
 		if f.GetNumRegions and f:GetNumRegions() <= MANY then
-			for _, r in ipairs({ f:GetRegions() }) do
-				if r:GetNumPoints() > 0 then
-					c.anchored = c.anchored + 1
-					if r:IsVisible() and (r:GetAlpha() or 0) > 0 then
-						c.drawn = c.drawn + 1
-						if r:GetObjectType() == "FontString" then c.text = c.text + 1 end
-					end
-				end
-			end
+			for _, r in ipairs({ f:GetRegions() }) do Count(c, r) end
 		end
 		if f.GetNumChildren and f:GetNumChildren() <= MANY then
 			for _, k in ipairs({ f:GetChildren() }) do Walk(k) end
 		end
 	end
 	for _, f in ipairs(frames) do
-		if f.GetObjectType and f:GetObjectType() == "Texture" or (f.GetObjectType and f:GetObjectType() == "FontString") then
-			if f:GetNumPoints() > 0 then
-				c.anchored = c.anchored + 1
-				if f:IsVisible() and (f:GetAlpha() or 0) > 0 then c.drawn = c.drawn + 1 end
-			end
-		else
-			Walk(f)
-		end
+		if f.GetChildren then Walk(f) else Count(c, f) end
 	end
 	return c
+end
+local function SafeCensus(frames)
+	local ok, c = pcall(Census, frames)
+	return ok and c or { anchored = -1, drawn = -1, text = -1, frames = -1 }
 end
 
 local function Parts(r)
@@ -229,7 +227,7 @@ local function Course()
 		mod.ShowNow(home[1], home[2], z)
 		Run(0.2)
 		local pins, top, topN = Pins()
-		local c = Census({ sc.Child })
+		local c = SafeCensus({ sc.Child })
 		Line("%gx | %.1f (%.1f) | %.1f (%.1f, %.0f) | %.1f (%.1f, %.0f) | %d | %d (%s %d) | %d | %d / %d / %d", z, still.mean, still.p90,
 			pan.mean, pan.p90, pan.worst, zoom.mean, zoom.p90, zoom.worst, S.DrawnCount(), pins, tostring(top), topN, QuestieIcons(),
 			c.anchored, c.drawn, c.text)
@@ -262,7 +260,7 @@ local function Course()
 	parts[#parts + 1] = { "the whole map canvas", { sc.Child } }
 	Line("(regions under each part: anchored, laid out on every frame of a pan or zoom / drawn / of those, text; frames anchored)")
 	for _, part in ipairs(parts) do
-		local c = Census(part[2])
+		local c = SafeCensus(part[2])
 		Line("  %s: %d / %d / %d; %d frames", part[1], c.anchored, c.drawn, c.text, c.frames)
 	end
 	Line("part (regions off) | still | pan | zoom")
@@ -388,8 +386,10 @@ driver:SetScript("OnUpdate", function(_, elapsed)
 	for _, r in ipairs(hidden or {}) do if r:IsShown() then r:Hide() end end
 	local ok, err = coroutine.resume(course, elapsed)
 	if not ok then
-		if out then mod.db.lastBench = table.concat(out, "\n") .. "\n(stopped: " .. tostring(err) .. ")" end
+		local text = out and (table.concat(out, "\n") .. "\n(stopped: " .. tostring(err) .. ")")
+		if text then mod.db.lastBench = text end
 		Stop()
+		if text then ShowResults(text) end       -- (what it measured, and why it stopped)
 		geterrorhandler()(err)
 	elseif coroutine.status(course) == "dead" then
 		local text = table.concat(out, "\n")
